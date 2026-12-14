@@ -5,6 +5,7 @@
 Additive. Pairs with Flowsta Vault 2.0; an earlier Vault has no teams and answers the new call with an error.
 
 ### Added
+- **`read` and `contribute` on each team from `getFlowstaTeams`**: whether the team's agreement lets the person read what the team keeps, and add to it.
 - **`getFlowstaTeams(options?)`**: the person's teams that use your app, from their Vault. For each: the team's id and name, the roles the person holds, what the team's agreement lets them do in your app (`can`, each `do` or `ask`), and which of your app's tools are paused. Only teams that added your app, never who else is in a team. The Vault asks the person once.
 - **`getFlowstaTeamSpace({ team })`**: a team's space for your app: a network seed and a 32-byte key that every member's Vault makes the same and that no one outside the team, and no other app, can make. `generation` goes up when the team moves to a new home, as it does after someone is removed. `NoSuchTeamError` (`no_such_team`) when the person is in no such team that uses your app.
 - **`checkFlowstaTeam({ team, who })`** and `memberCanInTeam(checked, did, power)`: ask the person's Vault about identities your app met in a team's space: whether each is in the team, as a person or an AI, and what they may do in your app. For checking what someone else wrote before your app shows or counts it. The Vault answers only about the identities named.

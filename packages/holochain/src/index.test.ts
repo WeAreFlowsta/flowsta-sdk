@@ -926,6 +926,8 @@ describe('getFlowstaTeams', () => {
       { power: 'app:polls:export', says: 'Export the results', how: 'ask' },
     ],
     paused: ['app:polls:export'],
+    read: true,
+    contribute: true,
   };
 
   it('reads the teams that use the app, and what the person may do in each', async () => {
@@ -948,7 +950,7 @@ describe('getFlowstaTeams', () => {
   it('an answer with parts missing reads as nothing held', async () => {
     mockFetch(() => json(200, { app: 'polls', teams: [{ team: 't', title: 'T' }] }));
     const got = await getFlowstaTeams({ ipcUrl: IPC });
-    expect(got.teams[0]).toEqual({ team: 't', title: 'T', ended: false, roles: [], can: [], paused: [] });
+    expect(got.teams[0]).toEqual({ team: 't', title: 'T', ended: false, roles: [], can: [], paused: [], read: false, contribute: false });
   });
 
   it('says why when the Vault does not answer with teams', async () => {
