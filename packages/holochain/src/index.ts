@@ -2296,6 +2296,134 @@ export function canInTeam(team: FlowstaTeam, power: string): boolean {
   return !team.paused.includes(tool);
 }
 
+/** A team's space for this app, from the person's Flowsta Vault. */
+export interface FlowstaTeamSpace {
+  /** The team's id. */
+  team: string;
+  /** The id this app goes by in teams. */
+  app: string;
+  /**
+   * Which of the team's homes the space comes from. It goes up when the
+   * team moves, as it does after someone is removed: the seed and the key
+   * are then new, and the app moves what it keeps to the new space.
+   */
+  generation: number;
+  /** The network seed for the team's own network of this app: 64 hex characters. */
+  networkSeed: string;
+  /** The space's key, 32 bytes, for sealing what the app keeps for the team. */
+  key: Uint8Array;
+}
+
+export interface GetFlowstaTeamSpaceOptions extends GetFlowstaTeamsOptions {
+  /** The team's id, as `getFlowstaTeams` gives it. */
+  team: string;
+}
+
+/** The person is in no such team that uses this app, or the team has ended. */
+export class NoSuchTeamError extends FlowstaHolochainError {
+  constructor(description?: string) {
+    super(description || 'The person is in no such team that uses this app.', 'no_such_team', description);
+    this.name = 'NoSuchTeamError';
+  }
+}
+
+async function askTeamSpace(ipcUrl: string, link: VaultLinkRef, team: string): Promise<Response> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
+  try {
+    return await vaultFetch(`${ipcUrl}/team-space`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        team,
+        ...(link.clientId ? { client_id: link.clientId } : {}),
+        ...(link.token ? { link_token: link.token } : {}),
+        expected_identity: getBoundIdentity() || undefined,
+      }),
+      signal: controller.signal,
+    });
+  } catch {
+    throw new VaultNotFoundError();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
+ * A team's space for this app: a network seed and a key that every member's
+ * Vault makes the same, and that no one outside the team and no other app
+ * can make.
+ *
+ * Install your app's network for the team with `networkSeed` and only the
+ * team's members can join it; seal what you keep for the team with `key`.
+ * The Vault gives the space only for a team the person is in, that goes on,
+ * and whose agreement names your app.
+ *
+ * Keep neither value outside the device, and ask again when your app
+ * starts: `generation` goes up when the team moves to a new home, as it
+ * does after someone is removed. The removed person still knows the old
+ * space, so move what the team keeps to the new one. For a short while
+ * after a move, members whose Vaults have not caught up are still on the
+ * old space.
+ *
+ * If the person has not yet let your app see their teams, the Vault asks
+ * them once, as `getFlowstaTeams` does.
+ *
+ * @throws NoSuchTeamError - the person is in no such team that uses this app.
+ * @throws FlowstaHolochainError with code `not_ready` - the team is theirs and
+ *   its home has not reached this device yet: try again shortly.
+ * @throws UserDeniedError, NoTeamPowersError, VaultLockedError,
+ *   VaultNotFoundError, IdentityMismatchError, LinkTokenError - as `getFlowstaTeams`.
+ */
+export async function getFlowstaTeamSpace(options: GetFlowstaTeamSpaceOptions): Promise<FlowstaTeamSpace> {
+  const ipcUrl = await resolveVaultUrl(options.ipcUrl);
+  const link = vaultLinkFor(options.clientId, options.localAgentPubKey);
+  let response = await askTeamSpace(ipcUrl, link, options.team);
+  let err: { error?: unknown; description?: string } = {};
+  if (!response.ok) {
+    err = await response.json().catch(() => ({}));
+    if (err.error === 'teams_not_allowed') {
+      // The person has not been asked yet: ask, then come back once.
+      await getFlowstaTeams({ ...options, ipcUrl });
+      response = await askTeamSpace(ipcUrl, link, options.team);
+      if (!response.ok) err = await response.json().catch(() => ({}));
+    }
+  }
+  if (!response.ok) {
+    if (err.error === 'vault_locked' || err.error === 'vault_never_unlocked') throw new VaultLockedError();
+    if (err.error === 'identity_mismatch') {
+      throw new IdentityMismatchError(getBoundIdentity() || undefined, undefined, err.description);
+    }
+    if (err.error === 'no_such_team') throw new NoSuchTeamError(err.description);
+    if (err.error === 'no_team_powers') throw new NoTeamPowersError(err.description);
+    if (err.error === 'teams_not_allowed') throw new UserDeniedError('The person did not let this app see their teams.');
+    throwVaultRefusal(err, link);
+    throw new FlowstaHolochainError(
+      err.description || "The team's space could not be read",
+      typeof err.error === 'string' ? err.error : 'team_space_failed',
+      err.description,
+    );
+  }
+  const data = await response.json();
+  const seed = String(data.network_seed ?? '');
+  let key = new Uint8Array();
+  try {
+    key = Uint8Array.from(atob(String(data.key ?? '')), (c) => c.charCodeAt(0));
+  } catch {
+    // Left empty: refused below.
+  }
+  if (!/^[0-9a-f]{64}$/.test(seed) || key.length !== 32) {
+    throw new FlowstaHolochainError("The Vault's answer held no space", 'team_space_failed');
+  }
+  return {
+    team: String(data.team ?? ''),
+    app: String(data.app ?? ''),
+    generation: Number(data.generation) || 0,
+    networkSeed: seed,
+    key,
+  };
+}
+
 /**
  * The link that opens Flowsta Vault on its Teams page: on New team, or,
  * with a team's id, on that team's "Add an app" (for someone who runs the
