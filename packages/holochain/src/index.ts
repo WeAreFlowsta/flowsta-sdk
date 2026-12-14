@@ -2327,15 +2327,22 @@ export class NoSuchTeamError extends FlowstaHolochainError {
   }
 }
 
-async function askTeamSpace(ipcUrl: string, link: VaultLinkRef, team: string): Promise<Response> {
+async function askTeamRoute(
+  ipcUrl: string,
+  link: VaultLinkRef,
+  route: 'team-space' | 'team-check',
+  team: string,
+  more: Record<string, unknown> = {},
+): Promise<Response> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30000);
   try {
-    return await vaultFetch(`${ipcUrl}/team-space`, {
+    return await vaultFetch(`${ipcUrl}/${route}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         team,
+        ...more,
         ...(link.clientId ? { client_id: link.clientId } : {}),
         ...(link.token ? { link_token: link.token } : {}),
         expected_identity: getBoundIdentity() || undefined,
@@ -2376,35 +2383,7 @@ async function askTeamSpace(ipcUrl: string, link: VaultLinkRef, team: string): P
  *   VaultNotFoundError, IdentityMismatchError, LinkTokenError - as `getFlowstaTeams`.
  */
 export async function getFlowstaTeamSpace(options: GetFlowstaTeamSpaceOptions): Promise<FlowstaTeamSpace> {
-  const ipcUrl = await resolveVaultUrl(options.ipcUrl);
-  const link = vaultLinkFor(options.clientId, options.localAgentPubKey);
-  let response = await askTeamSpace(ipcUrl, link, options.team);
-  let err: { error?: unknown; description?: string } = {};
-  if (!response.ok) {
-    err = await response.json().catch(() => ({}));
-    if (err.error === 'teams_not_allowed') {
-      // The person has not been asked yet: ask, then come back once.
-      await getFlowstaTeams({ ...options, ipcUrl });
-      response = await askTeamSpace(ipcUrl, link, options.team);
-      if (!response.ok) err = await response.json().catch(() => ({}));
-    }
-  }
-  if (!response.ok) {
-    if (err.error === 'vault_locked' || err.error === 'vault_never_unlocked') throw new VaultLockedError();
-    if (err.error === 'identity_mismatch') {
-      throw new IdentityMismatchError(getBoundIdentity() || undefined, undefined, err.description);
-    }
-    if (err.error === 'no_such_team') throw new NoSuchTeamError(err.description);
-    if (err.error === 'no_team_powers') throw new NoTeamPowersError(err.description);
-    if (err.error === 'teams_not_allowed') throw new UserDeniedError('The person did not let this app see their teams.');
-    throwVaultRefusal(err, link);
-    throw new FlowstaHolochainError(
-      err.description || "The team's space could not be read",
-      typeof err.error === 'string' ? err.error : 'team_space_failed',
-      err.description,
-    );
-  }
-  const data = await response.json();
+  const data = await askTeam(options, 'team-space', {}, "The team's space could not be read", 'team_space_failed');
   const seed = String(data.network_seed ?? '');
   let key = new Uint8Array();
   try {
@@ -2422,6 +2401,126 @@ export async function getFlowstaTeamSpace(options: GetFlowstaTeamSpaceOptions): 
     networkSeed: seed,
     key,
   };
+}
+
+/**
+ * Ask one of the Vault's team routes, asking the person for their teams
+ * first when they have not been asked. Gives the answer's body.
+ */
+async function askTeam(
+  options: GetFlowstaTeamSpaceOptions,
+  route: 'team-space' | 'team-check',
+  more: Record<string, unknown>,
+  failed: string,
+  failedCode: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+): Promise<any> {
+  const ipcUrl = await resolveVaultUrl(options.ipcUrl);
+  const link = vaultLinkFor(options.clientId, options.localAgentPubKey);
+  let response = await askTeamRoute(ipcUrl, link, route, options.team, more);
+  let err: { error?: unknown; description?: string } = {};
+  if (!response.ok) {
+    err = await response.json().catch(() => ({}));
+    if (err.error === 'teams_not_allowed') {
+      // The person has not been asked yet: ask, then come back once.
+      await getFlowstaTeams({ ...options, ipcUrl });
+      response = await askTeamRoute(ipcUrl, link, route, options.team, more);
+      if (!response.ok) err = await response.json().catch(() => ({}));
+    }
+  }
+  if (!response.ok) {
+    if (err.error === 'vault_locked' || err.error === 'vault_never_unlocked') throw new VaultLockedError();
+    if (err.error === 'identity_mismatch') {
+      throw new IdentityMismatchError(getBoundIdentity() || undefined, undefined, err.description);
+    }
+    if (err.error === 'no_such_team') throw new NoSuchTeamError(err.description);
+    if (err.error === 'no_team_powers') throw new NoTeamPowersError(err.description);
+    if (err.error === 'teams_not_allowed') throw new UserDeniedError('The person did not let this app see their teams.');
+    throwVaultRefusal(err, link);
+    throw new FlowstaHolochainError(
+      err.description || failed,
+      typeof err.error === 'string' ? err.error : failedCode,
+      err.description,
+    );
+  }
+  return response.json();
+}
+
+/** What the Vault says of one identity your app asked about. */
+export interface FlowstaTeamMember {
+  /** The identity asked about, as its `did:flowsta:` id. */
+  did: string;
+  /** A person or an AI in the team. `null` for anyone else. */
+  kind: 'person' | 'ai' | null;
+  /** The powers the team's agreement lets them act on in this app. */
+  can: string[];
+}
+
+/** What the person's Vault says of identities your app met in a team's space. */
+export interface FlowstaTeamChecked {
+  /** The team's id. */
+  team: string;
+  /** Which of the team's homes this was read from. */
+  generation: number;
+  /** The team has ended: nothing new is done in it. */
+  ended: boolean;
+  /** This app's tools that are paused in the team now. */
+  paused: string[];
+  /** One for each identity asked about, in the order asked. */
+  members: FlowstaTeamMember[];
+}
+
+export interface CheckFlowstaTeamOptions extends GetFlowstaTeamSpaceOptions {
+  /** The identities to ask about, as `did:flowsta:` ids: 200 at most. */
+  who: string[];
+}
+
+/**
+ * Ask the person's Vault about identities your app met in a team's space:
+ * whether each is in the team, as a person or an AI, and what the team's
+ * agreement lets them do in your app.
+ *
+ * A team's space is a network anyone holding its seed can write to, and
+ * your app's network cannot read the team's history. So before your app
+ * shows or counts what someone else wrote there, it asks the Vault of the
+ * person in front of it, which holds the team's signed history and checks
+ * it. Every member's Vault reads the same history, so every member's copy
+ * of your app reaches the same answer.
+ *
+ * The Vault answers only about the identities named: it gives no app the
+ * team's list of members. Decide with `memberCanInTeam`.
+ *
+ * @throws as `getFlowstaTeamSpace`.
+ */
+export async function checkFlowstaTeam(options: CheckFlowstaTeamOptions): Promise<FlowstaTeamChecked> {
+  const data = await askTeam(options, 'team-check', { who: options.who }, 'The team could not be checked', 'team_check_failed');
+  if (!Array.isArray(data.members)) {
+    throw new FlowstaHolochainError("The Vault's answer held no members", 'team_check_failed');
+  }
+  const texts = (value: unknown): string[] => (Array.isArray(value) ? value.filter((one) => typeof one === 'string') : []);
+  return {
+    team: String(data.team ?? ''),
+    generation: Number(data.generation) || 0,
+    ended: data.ended === true,
+    paused: texts(data.paused),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    members: data.members.map((one: any) => ({
+      did: String(one?.did ?? ''),
+      kind: one?.kind === 'person' || one?.kind === 'ai' ? one.kind : null,
+      can: texts(one?.can),
+    })),
+  };
+}
+
+/**
+ * True when `did` may do `power` now, from what `checkFlowstaTeam` gave:
+ * they are in the team, its agreement gives the power to a role they hold,
+ * the team has not ended, and the tool the power belongs to is not paused.
+ */
+export function memberCanInTeam(checked: FlowstaTeamChecked, did: string, power: string): boolean {
+  const tool = power.split(':').slice(0, 3).join(':');
+  const one = checked.members.find((member) => member.did === did);
+  return !checked.ended && !checked.paused.includes(tool) && !!one && one.kind !== null && one.can.includes(power);
 }
 
 /**
