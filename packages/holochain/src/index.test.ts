@@ -9,6 +9,8 @@ import {
   getFlowstaLinkStatus,
   listVaultBackups,
   getFlowstaTeams,
+  getFlowstaTeamSpace,
+  NoSuchTeamError,
   vaultTeamsLink,
   canInTeam,
   NoTeamPowersError,
@@ -952,6 +954,50 @@ describe('getFlowstaTeams', () => {
     await expect(getFlowstaTeams({ ipcUrl: IPC })).rejects.toBeInstanceOf(NoTeamPowersError);
     mockFetch(() => json(408, { error: 'timeout' }));
     await expect(getFlowstaTeams({ ipcUrl: IPC })).rejects.toMatchObject({ code: 'timeout' });
+  });
+});
+
+describe('getFlowstaTeamSpace', () => {
+  const key = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
+  const space = { team: 'uhCkkTeam', app: 'polls', generation: 2, network_seed: 'ab'.repeat(32), key };
+
+  it("reads the team's space for the app: a seed and a 32-byte key", async () => {
+    let sent: RequestInit | undefined;
+    let asked = '';
+    mockFetch((url, init) => {
+      asked = url;
+      sent = init;
+      return json(200, space);
+    });
+    const got = await getFlowstaTeamSpace({ team: 'uhCkkTeam', clientId: 'c', ipcUrl: IPC });
+    expect(asked.startsWith(`${IPC}/team-space?client_id=c`)).toBe(true);
+    expect(sent?.method).toBe('POST');
+    expect(JSON.parse(String(sent?.body))).toEqual({ team: 'uhCkkTeam' });
+    expect(got).toEqual({ team: 'uhCkkTeam', app: 'polls', generation: 2, networkSeed: 'ab'.repeat(32), key: new Uint8Array(32).fill(7) });
+  });
+
+  it('asks the person for their teams first when they have not been asked, then comes back', async () => {
+    const calls: string[] = [];
+    mockFetch((url) => {
+      const path = new URL(url).pathname;
+      calls.push(path);
+      if (path === '/teams') return json(200, { app: 'polls', teams: [] });
+      return calls.filter((one) => one === '/team-space').length === 1 ? json(403, { error: 'teams_not_allowed' }) : json(200, space);
+    });
+    const got = await getFlowstaTeamSpace({ team: 'uhCkkTeam', ipcUrl: IPC });
+    expect(calls).toEqual(['/team-space', '/teams', '/team-space']);
+    expect(got.generation).toBe(2);
+  });
+
+  it('says why when there is no space to give', async () => {
+    mockFetch(() => json(404, { error: 'no_such_team' }));
+    await expect(getFlowstaTeamSpace({ team: 'x', ipcUrl: IPC })).rejects.toBeInstanceOf(NoSuchTeamError);
+    mockFetch((url) => (new URL(url).pathname === '/teams' ? json(403, { error: 'user_denied' }) : json(403, { error: 'teams_not_allowed' })));
+    await expect(getFlowstaTeamSpace({ team: 'x', ipcUrl: IPC })).rejects.toBeInstanceOf(UserDeniedError);
+    mockFetch(() => json(400, { error: 'no_team_powers' }));
+    await expect(getFlowstaTeamSpace({ team: 'x', ipcUrl: IPC })).rejects.toBeInstanceOf(NoTeamPowersError);
+    mockFetch(() => json(200, { ...space, key: 'c2hvcnQ=' }));
+    await expect(getFlowstaTeamSpace({ team: 'x', ipcUrl: IPC })).rejects.toMatchObject({ code: 'team_space_failed' });
   });
 });
 

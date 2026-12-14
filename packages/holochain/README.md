@@ -531,6 +531,25 @@ When there is no team yet, `openVaultTeams()` opens the Vault on New team; `open
 
 The first call asks the person once in the Vault, so it can take up to a minute; later calls answer at once. Throws `UserDeniedError` when they say no, `NoTeamPowersError` when your registration declares nothing for teams, and the usual `VaultLockedError`, `VaultNotFoundError`, `IdentityMismatchError` and `LinkTokenError`.
 
+### `getFlowstaTeamSpace(options)` _(unreleased, Flowsta Vault 2.0+)_
+
+A team's space for your app: a network seed and a key. Every member's Vault makes the same two values for your app, and no one outside the team, and no other app, can make them. Install your app's network for the team with the seed and only the team's members can join it; seal what you keep for the team with the key.
+
+```typescript
+import { getFlowstaTeamSpace } from '@flowsta/holochain';
+
+const space = await getFlowstaTeamSpace({ clientId: 'your-client-id', team: team.team });
+space.networkSeed; // 64 hex characters: the network seed for this team's network of your app
+space.key;         // Uint8Array, 32 bytes
+space.generation;  // goes up when the team moves to a new home
+```
+
+The Vault gives a space only for a team the person is in, that goes on, and whose agreement names your app. If the person has not yet let your app see their teams, the Vault asks them once, as `getFlowstaTeams` does.
+
+Ask again each time your app starts, and keep neither value outside the device. When someone is removed from a team, the team moves to a new home and `generation` goes up: the seed and the key are new, the removed person's Vault is never given them, and your app moves what the team keeps to the new space. The removed person still knows the old space and whatever was in it. For a short while after a move, members whose Vaults have not caught up are still given the old space.
+
+Throws `NoSuchTeamError` when the person is in no such team that uses your app, a `FlowstaHolochainError` with code `not_ready` when the team's home has not reached this device yet (try again shortly), and otherwise what `getFlowstaTeams` throws.
+
 ### `signDocument(options)`
 
 Ask the Vault to sign a file hash. The user sees an approval dialog showing your app name and the file's label + hash. If they approve, the Vault signs with their Ed25519 device key and (if the signing DNA is installed) commits a `SignatureRecord` to the DHT.
