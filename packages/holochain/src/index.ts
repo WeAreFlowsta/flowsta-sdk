@@ -2187,6 +2187,10 @@ export interface FlowstaTeam {
   can: FlowstaTeamPower[];
   /** This app's tools that are paused in the team now (`app:<your id>:<tool>`). */
   paused: string[];
+  /** The team's agreement lets the person read what the team keeps. */
+  read: boolean;
+  /** The team's agreement lets the person add to what the team keeps. */
+  contribute: boolean;
 }
 
 export interface FlowstaTeams {
@@ -2279,6 +2283,8 @@ export async function getFlowstaTeams(options: GetFlowstaTeamsOptions = {}): Pro
         how: may.how === 'ask' ? 'ask' : 'do',
       })),
       paused: Array.isArray(one.paused) ? (one.paused as unknown[]).map(String) : [],
+      read: one.read === true,
+      contribute: one.contribute === true,
     })),
   };
 }
