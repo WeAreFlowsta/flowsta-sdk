@@ -2296,6 +2296,25 @@ export function canInTeam(team: FlowstaTeam, power: string): boolean {
   return !team.paused.includes(tool);
 }
 
+/**
+ * The link that opens Flowsta Vault on its Teams page: on New team, or,
+ * with a team's id, on that team's "Add an app" (for someone who runs the
+ * team; anyone else sees the team). The link only says where to open.
+ */
+export function vaultTeamsLink(team?: string): string {
+  return team ? `flowsta://teams/v1?team=${encodeURIComponent(team)}` : 'flowsta://teams/v1';
+}
+
+/**
+ * Open Flowsta Vault on its Teams page, from a page or a webview. Teams
+ * are made in the Vault: call this from "Make a team" in your app, or with
+ * a team's id from "Add this app to the team". A program that is not a
+ * page opens `vaultTeamsLink(team)` with the system's own opener.
+ */
+export function openVaultTeams(team?: string): void {
+  window.location.href = vaultTeamsLink(team);
+}
+
 // `startAutoBackup` is defined later in the file with both the v2.3.0 and
 // v2.4.0+ signatures via overloads. See the "Generic source-chain backup
 // helpers" section near the end of this file.
