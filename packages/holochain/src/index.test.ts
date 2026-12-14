@@ -970,9 +970,10 @@ describe('getFlowstaTeamSpace', () => {
       return json(200, space);
     });
     const got = await getFlowstaTeamSpace({ team: 'uhCkkTeam', clientId: 'c', ipcUrl: IPC });
-    expect(asked.startsWith(`${IPC}/team-space?client_id=c`)).toBe(true);
+    expect(asked).toBe(`${IPC}/team-space`);
     expect(sent?.method).toBe('POST');
-    expect(JSON.parse(String(sent?.body))).toEqual({ team: 'uhCkkTeam' });
+    // A POST says which app it is from in its body.
+    expect(JSON.parse(String(sent?.body))).toEqual({ team: 'uhCkkTeam', client_id: 'c' });
     expect(got).toEqual({ team: 'uhCkkTeam', app: 'polls', generation: 2, networkSeed: 'ab'.repeat(32), key: new Uint8Array(32).fill(7) });
   });
 

@@ -2331,11 +2331,15 @@ async function askTeamSpace(ipcUrl: string, link: VaultLinkRef, team: string): P
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30000);
   try {
-    const linkQuery = vaultLinkQuery(link, '?');
-    return await vaultFetch(`${ipcUrl}/team-space${linkQuery}${expectedIdentityQuery(linkQuery ? '&' : '?')}`, {
+    return await vaultFetch(`${ipcUrl}/team-space`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ team }),
+      body: JSON.stringify({
+        team,
+        ...(link.clientId ? { client_id: link.clientId } : {}),
+        ...(link.token ? { link_token: link.token } : {}),
+        expected_identity: getBoundIdentity() || undefined,
+      }),
       signal: controller.signal,
     });
   } catch {
