@@ -2523,6 +2523,153 @@ export function memberCanInTeam(checked: FlowstaTeamChecked, did: string, power:
   return !checked.ended && !checked.paused.includes(tool) && !!one && one.kind !== null && one.can.includes(power);
 }
 
+/** Where a seal your app asked for stands. */
+export interface FlowstaSealAsked {
+  /** True once the public record is written. */
+  sealed: boolean;
+  /** When it was asked for, or the time the public record states (unix ms). */
+  at: number;
+  /** Once sealed: the seal, to keep or hand to anyone. `checkFlowstaSeal` reads it. */
+  seal?: Record<string, unknown>;
+}
+
+/** A seal, checked against the public record. */
+export interface FlowstaSealChecked {
+  /** The registered app the seal was made for. */
+  app: string;
+  /** The 32 bytes sealed, in hex: compare with your own hash of the thing. */
+  hash: string;
+  /**
+   * The identity the seal names, and the time their public record states
+   * (unix ms). Empty when the public record does not bear the seal out, or
+   * has not reached this device yet. Only the identity that made the proof
+   * is answered about. The time is set by the sealing device, and the
+   * network holds it to within minutes of its own.
+   */
+  sealedBy: { did: string; sealedAt: number }[];
+}
+
+export interface SealWithFlowstaOptions {
+  /** The 32 bytes to seal: your app's hash of what it wants a date for. Bytes, or 64 hex characters. */
+  hash: Uint8Array | string;
+  /** Write the public record now, where it would wait for the day's. */
+  now?: boolean;
+  clientId?: string;
+  localAgentPubKey?: string;
+  ipcUrl?: string;
+}
+
+async function askSealRoute(
+  options: { clientId?: string; localAgentPubKey?: string; ipcUrl?: string },
+  route: 'seal' | 'seal-check',
+  body: Record<string, unknown>,
+  waitMs: number,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+): Promise<any> {
+  const ipcUrl = await resolveVaultUrl(options.ipcUrl);
+  const link = vaultLinkFor(options.clientId, options.localAgentPubKey);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), waitMs);
+  let response: Response;
+  try {
+    response = await vaultFetch(`${ipcUrl}/${route}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...body,
+        ...(link.clientId ? { client_id: link.clientId } : {}),
+        ...(link.token ? { link_token: link.token } : {}),
+        expected_identity: getBoundIdentity() || undefined,
+      }),
+      signal: controller.signal,
+    });
+  } catch {
+    throw new VaultNotFoundError();
+  } finally {
+    clearTimeout(timeout);
+  }
+  if (!response.ok) {
+    const err: { error?: unknown; description?: string } = await response.json().catch(() => ({}));
+    if (err.error === 'vault_locked' || err.error === 'vault_never_unlocked') throw new VaultLockedError();
+    if (err.error === 'identity_mismatch') {
+      throw new IdentityMismatchError(getBoundIdentity() || undefined, undefined, err.description);
+    }
+    if (err.error === 'user_denied') throw new UserDeniedError('The person did not let this app seal things for them.');
+    throwVaultRefusal(err, link);
+    throw new FlowstaHolochainError(
+      err.description || 'The Vault gave no answer about the seal',
+      typeof err.error === 'string' ? err.error : 'seal_failed',
+      err.description,
+    );
+  }
+  return response.json();
+}
+
+/**
+ * Ask the person's Vault to seal 32 bytes of your app's: a hash of whatever
+ * you want a public date for (a document, a result, a move in a game).
+ *
+ * The seal goes on the identity's next public record, written once a day.
+ * That record is a single root: it says nothing of what was sealed, how
+ * many things, or for which app. With `now` the Vault writes the record at
+ * once, a few times a day for each app at most: past that, or soon after
+ * your last one, the seal waits for the next record.
+ *
+ * The Vault asks the person once for your app. Ask again with the same
+ * bytes to learn where the seal stands: nothing is sealed twice. A seal is
+ * bound to your app's registration, so no other app can have the person
+ * seal something that reads as yours.
+ *
+ * @throws {VaultNotFoundError} when no Vault answers
+ * @throws {VaultLockedError} when the Vault is locked
+ * @throws {UserDeniedError} when the person says no
+ * @throws {FlowstaHolochainError} with code `too_many_waiting`, `not_ready`, `timeout`, or the Vault's own
+ */
+export async function sealWithFlowsta(options: SealWithFlowstaOptions): Promise<FlowstaSealAsked> {
+  const hash =
+    typeof options.hash === 'string'
+      ? options.hash.toLowerCase()
+      : Array.from(options.hash, (b) => b.toString(16).padStart(2, '0')).join('');
+  if (!/^[0-9a-f]{64}$/.test(hash)) {
+    throw new FlowstaHolochainError('Give the 32 bytes to seal, as bytes or 64 hex characters', 'invalid_request');
+  }
+  // The person may be asked, and a record written now is a network write.
+  const data = await askSealRoute(options, 'seal', { hash, now: options.now === true }, 120000);
+  const sealed = data?.state === 'sealed';
+  return {
+    sealed,
+    at: Number(data?.at) || 0,
+    ...(sealed && data.seal && typeof data.seal === 'object' ? { seal: data.seal } : {}),
+  };
+}
+
+/**
+ * Check a seal, your own or one another person's copy of your app handed
+ * over: the Vault follows the proof to the public record and says which
+ * identity sealed it and when. The seal names the app and the bytes it is
+ * for: compare `app` and `hash` with what you expected before trusting the
+ * date. Nothing is asked of the person.
+ *
+ * @throws {FlowstaHolochainError} with code `invalid_seal` when it does not hold together
+ */
+export async function checkFlowstaSeal(options: {
+  seal: Record<string, unknown>;
+  clientId?: string;
+  localAgentPubKey?: string;
+  ipcUrl?: string;
+}): Promise<FlowstaSealChecked> {
+  const data = await askSealRoute(options, 'seal-check', { seal: options.seal }, 40000);
+  return {
+    app: String(data?.app ?? ''),
+    hash: String(data?.hash ?? ''),
+    sealedBy: (Array.isArray(data?.sealed_by) ? data.sealed_by : [])
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .filter((one: any) => typeof one?.did === 'string' && Number.isFinite(one?.sealed_at))
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .map((one: any) => ({ did: one.did, sealedAt: one.sealed_at })),
+  };
+}
+
 /**
  * The link that opens Flowsta Vault on its Teams page: on New team, or,
  * with a team's id, on that team's "Add an app" (for someone who runs the

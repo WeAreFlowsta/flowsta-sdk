@@ -572,6 +572,24 @@ Each member in the answer has `did`, `kind` (`'person'`, `'ai'`, or `null` for a
 
 Throws what `getFlowstaTeamSpace` throws.
 
+### `sealWithFlowsta(options)` and `checkFlowstaSeal(options)` _(unreleased, Flowsta Vault 2.0+)_
+
+A public date for something your app holds. Hash it (a document, a result, a move in a game), and the person's Vault seals the 32 bytes on the identity's next public record, written once a day. That record is a single root: it says nothing of what was sealed, how many things, or for which app. The Vault asks the person once for your app.
+
+```typescript
+import { sealWithFlowsta, checkFlowstaSeal } from '@flowsta/holochain';
+
+const asked = await sealWithFlowsta({ clientId: 'your-client-id', hash }); // Uint8Array(32) or 64 hex characters
+// Later, with the same hash: asked.sealed is true and asked.seal holds the seal.
+
+const checked = await checkFlowstaSeal({ clientId: 'your-client-id', seal });
+// checked.app, checked.hash, checked.sealedBy: [{ did, sealedAt }]
+```
+
+Ask again with the same bytes to learn where the seal stands; nothing is sealed twice. Pass `now: true` to have the record written at once, a few times a day for each app at most: past that, or soon after your last one, the seal waits for the next record. Keep the seal with the thing it dates, or hand it to anyone: any Vault checks it, and nothing is asked of the person who checks. A seal is bound to your app's registration. Before trusting a date, compare `checked.app` and `checked.hash` with what you expected; `sealedBy` holds the identity the seal names once their public record bears it out, and is empty until then. The time is the one the record states: the sealing device sets it, and the network holds it to within minutes of its own.
+
+`sealWithFlowsta` throws `UserDeniedError` when the person says no, and a `FlowstaHolochainError` with code `too_many_waiting` or `not_ready`. `checkFlowstaSeal` throws one with code `invalid_seal` when the seal does not hold together.
+
 ### `signDocument(options)`
 
 Ask the Vault to sign a file hash. The user sees an approval dialog showing your app name and the file's label + hash. If they approve, the Vault signs with their Ed25519 device key and (if the signing DNA is installed) commits a `SignatureRecord` to the DHT.

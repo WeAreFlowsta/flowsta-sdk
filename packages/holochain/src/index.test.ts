@@ -11,6 +11,8 @@ import {
   getFlowstaTeams,
   getFlowstaTeamSpace,
   checkFlowstaTeam,
+  sealWithFlowsta,
+  checkFlowstaSeal,
   memberCanInTeam,
   NoSuchTeamError,
   vaultTeamsLink,
@@ -1000,6 +1002,66 @@ describe('checkFlowstaTeam', () => {
     await expect(checkFlowstaTeam({ team: 'x', who: [], ipcUrl: IPC })).rejects.toBeInstanceOf(NoSuchTeamError);
     mockFetch(() => json(200, { team: 'x' }));
     await expect(checkFlowstaTeam({ team: 'x', who: [], ipcUrl: IPC })).rejects.toMatchObject({ code: 'team_check_failed' });
+  });
+});
+
+describe('sealWithFlowsta', () => {
+  it('asks the Vault to seal 32 bytes and says where the seal stands', async () => {
+    let sent: RequestInit | undefined;
+    let asked = '';
+    mockFetch((url, init) => {
+      asked = url;
+      sent = init;
+      return json(200, { state: 'waiting', hash: '05'.repeat(32), at: 1000 });
+    });
+    const waiting = await sealWithFlowsta({ hash: new Uint8Array(32).fill(5), clientId: 'c', ipcUrl: IPC });
+    expect(asked).toBe(`${IPC}/seal`);
+    expect(JSON.parse(String(sent?.body))).toEqual({ hash: '05'.repeat(32), now: false, client_id: 'c' });
+    expect(waiting).toEqual({ sealed: false, at: 1000 });
+
+    mockFetch((_url, init) => {
+      sent = init;
+      return json(200, { state: 'sealed', hash: '05'.repeat(32), at: 2000, seal: { v: 1, app: 'c' } });
+    });
+    const done = await sealWithFlowsta({ hash: '05'.repeat(32).toUpperCase(), now: true, ipcUrl: IPC });
+    expect(JSON.parse(String(sent?.body)).now).toBe(true);
+    expect(done).toEqual({ sealed: true, at: 2000, seal: { v: 1, app: 'c' } });
+  });
+
+  it('refuses anything but 32 bytes before asking, and says why the Vault refused', async () => {
+    let calls = 0;
+    mockFetch(() => {
+      calls += 1;
+      return json(403, { error: 'user_denied' });
+    });
+    await expect(sealWithFlowsta({ hash: 'abc', ipcUrl: IPC })).rejects.toMatchObject({ code: 'invalid_request' });
+    await expect(sealWithFlowsta({ hash: new Uint8Array(31), ipcUrl: IPC })).rejects.toMatchObject({ code: 'invalid_request' });
+    expect(calls).toBe(0);
+    await expect(sealWithFlowsta({ hash: '05'.repeat(32), ipcUrl: IPC })).rejects.toBeInstanceOf(UserDeniedError);
+    mockFetch(() => json(429, { error: 'too_many_waiting' }));
+    await expect(sealWithFlowsta({ hash: '05'.repeat(32), ipcUrl: IPC })).rejects.toMatchObject({ code: 'too_many_waiting' });
+  });
+});
+
+describe('checkFlowstaSeal', () => {
+  it('hands the seal to the Vault and reads who sealed it and when', async () => {
+    let sent: RequestInit | undefined;
+    let asked = '';
+    mockFetch((url, init) => {
+      asked = url;
+      sent = init;
+      return json(200, { app: 'c', hash: '05'.repeat(32), sealed_by: [{ did: 'did:flowsta:sam', sealed_at: 2000 }, { did: 5 }] });
+    });
+    const seal = { v: 1, app: 'c' };
+    const got = await checkFlowstaSeal({ seal, clientId: 'c', ipcUrl: IPC });
+    expect(asked).toBe(`${IPC}/seal-check`);
+    expect(JSON.parse(String(sent?.body))).toEqual({ seal, client_id: 'c' });
+    expect(got).toEqual({ app: 'c', hash: '05'.repeat(32), sealedBy: [{ did: 'did:flowsta:sam', sealedAt: 2000 }] });
+  });
+
+  it('says so when a seal does not hold together', async () => {
+    mockFetch(() => json(400, { error: 'invalid_seal', description: 'the proof does not lead to the seal\'s record' }));
+    await expect(checkFlowstaSeal({ seal: {}, ipcUrl: IPC })).rejects.toMatchObject({ code: 'invalid_seal' });
   });
 });
 
