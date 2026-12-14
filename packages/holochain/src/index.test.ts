@@ -10,6 +10,8 @@ import {
   listVaultBackups,
   getFlowstaTeams,
   getFlowstaTeamSpace,
+  checkFlowstaTeam,
+  memberCanInTeam,
   NoSuchTeamError,
   vaultTeamsLink,
   canInTeam,
@@ -954,6 +956,50 @@ describe('getFlowstaTeams', () => {
     await expect(getFlowstaTeams({ ipcUrl: IPC })).rejects.toBeInstanceOf(NoTeamPowersError);
     mockFetch(() => json(408, { error: 'timeout' }));
     await expect(getFlowstaTeams({ ipcUrl: IPC })).rejects.toMatchObject({ code: 'timeout' });
+  });
+});
+
+describe('checkFlowstaTeam', () => {
+  const answer = {
+    team: 'uhCkkTeam',
+    generation: 3,
+    ended: false,
+    paused: ['app:polls:notes'],
+    members: [
+      { did: 'did:flowsta:sam', kind: 'person', can: ['app:polls:polls:create', 'app:polls:notes:pin'] },
+      { did: 'did:flowsta:helper', kind: 'ai', can: ['app:polls:polls:vote'] },
+      { did: 'did:flowsta:stranger', kind: null, can: [] },
+    ],
+  };
+
+  it('asks the Vault about the identities named, and decides from the answer', async () => {
+    let sent: RequestInit | undefined;
+    let asked = '';
+    mockFetch((url, init) => {
+      asked = url;
+      sent = init;
+      return json(200, answer);
+    });
+    const who = ['did:flowsta:sam', 'did:flowsta:helper', 'did:flowsta:stranger'];
+    const got = await checkFlowstaTeam({ team: 'uhCkkTeam', who, clientId: 'c', ipcUrl: IPC });
+    expect(asked).toBe(`${IPC}/team-check`);
+    expect(JSON.parse(String(sent?.body))).toEqual({ team: 'uhCkkTeam', who, client_id: 'c' });
+    expect(got.generation).toBe(3);
+    expect(memberCanInTeam(got, 'did:flowsta:sam', 'app:polls:polls:create')).toBe(true);
+    // A paused tool is held by nobody.
+    expect(memberCanInTeam(got, 'did:flowsta:sam', 'app:polls:notes:pin')).toBe(false);
+    expect(got.members[1].kind).toBe('ai');
+    expect(memberCanInTeam(got, 'did:flowsta:helper', 'app:polls:polls:vote')).toBe(true);
+    expect(memberCanInTeam(got, 'did:flowsta:stranger', 'app:polls:polls:vote')).toBe(false);
+    expect(memberCanInTeam(got, 'did:flowsta:never-asked', 'app:polls:polls:vote')).toBe(false);
+    expect(memberCanInTeam({ ...got, ended: true }, 'did:flowsta:sam', 'app:polls:polls:create')).toBe(false);
+  });
+
+  it('says why when the Vault refuses, and refuses an answer with no members', async () => {
+    mockFetch(() => json(404, { error: 'no_such_team' }));
+    await expect(checkFlowstaTeam({ team: 'x', who: [], ipcUrl: IPC })).rejects.toBeInstanceOf(NoSuchTeamError);
+    mockFetch(() => json(200, { team: 'x' }));
+    await expect(checkFlowstaTeam({ team: 'x', who: [], ipcUrl: IPC })).rejects.toMatchObject({ code: 'team_check_failed' });
   });
 });
 

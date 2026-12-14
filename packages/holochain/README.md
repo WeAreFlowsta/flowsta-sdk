@@ -550,6 +550,28 @@ Ask again each time your app starts, and keep neither value outside the device. 
 
 Throws `NoSuchTeamError` when the person is in no such team that uses your app, a `FlowstaHolochainError` with code `not_ready` when the team's home has not reached this device yet (try again shortly), and otherwise what `getFlowstaTeams` throws.
 
+### `checkFlowstaTeam(options)` _(unreleased, Flowsta Vault 2.0+)_
+
+Ask the person's Vault about identities your app met in a team's space: whether each is in the team, as a person or an AI, and what the team's agreement lets them do in your app.
+
+A team's space is a network anyone holding its seed can write to, and your app's network cannot read the team's history. So before your app shows or counts what someone else wrote there, it asks the Vault of the person in front of it. That Vault holds the team's signed history and checks it. Every member's Vault reads the same history, so every member's copy of your app reaches the same answer.
+
+```typescript
+import { checkFlowstaTeam, memberCanInTeam } from '@flowsta/holochain';
+
+const checked = await checkFlowstaTeam({
+  clientId: 'your-client-id',
+  team: team.team,
+  who: polls.map((poll) => poll.authorDid), // 200 at most
+});
+
+const shown = polls.filter((poll) => memberCanInTeam(checked, poll.authorDid, 'app:polls:polls:create'));
+```
+
+Each member in the answer has `did`, `kind` (`'person'`, `'ai'`, or `null` for anyone who is not in the team) and `can` (the powers they act on in your app). `memberCanInTeam(checked, did, power)` is true when they hold the power, the team has not ended, and the power's tool is not paused. The Vault answers only about the identities you name: it gives no app the team's list of members. It reads the team as it stands now.
+
+Throws what `getFlowstaTeamSpace` throws.
+
 ### `signDocument(options)`
 
 Ask the Vault to sign a file hash. The user sees an approval dialog showing your app name and the file's label + hash. If they approve, the Vault signs with their Ed25519 device key and (if the signing DNA is installed) commits a `SignatureRecord` to the DHT.
