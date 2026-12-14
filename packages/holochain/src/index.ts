@@ -85,9 +85,9 @@ export class VaultLockedError extends FlowstaHolochainError {
 }
 
 export class UserDeniedError extends FlowstaHolochainError {
-  constructor() {
+  constructor(message = 'User denied the identity link request.') {
     super(
-      'User denied the identity link request.',
+      message,
       'user_denied',
     );
     this.name = 'UserDeniedError';
@@ -2156,6 +2156,144 @@ export async function listVaultBackups(
   } catch {
     return empty;
   }
+}
+
+// ── Teams ─────────────────────────────────────────────────────────
+
+/** One thing a team's agreement lets the person do in this app. */
+export interface FlowstaTeamPower {
+  /** The power as your app declared it: `app:<your id>:<word>` or `app:<your id>:<tool>:<part>`. */
+  power: string;
+  /** The line the team signed for it. */
+  says: string;
+  /**
+   * `do`: the person acts. `ask`: it takes a yes from others in the team
+   * each time, asked and answered in Flowsta Vault.
+   */
+  how: 'do' | 'ask';
+}
+
+/** A team that added this app, as the person's Vault tells the app of it. */
+export interface FlowstaTeam {
+  /** The team's id: the same for every member. */
+  team: string;
+  /** The team's name. */
+  title: string;
+  /** The team has ended: nothing new is done in it. */
+  ended: boolean;
+  /** The roles the person holds in the team, in the team's own words. */
+  roles: string[];
+  /** What the person may do in this app in the team. Empty: nothing. */
+  can: FlowstaTeamPower[];
+  /** This app's tools that are paused in the team now (`app:<your id>:<tool>`). */
+  paused: string[];
+}
+
+export interface FlowstaTeams {
+  /** Your app's id in teams, as its registration declares it. */
+  app: string;
+  teams: FlowstaTeam[];
+}
+
+export interface GetFlowstaTeamsOptions {
+  /** Developer client_id. Default: the app that linked last from this storage. */
+  clientId?: string;
+  /** The install key this app linked with, for an app that keeps more than one. */
+  localAgentPubKey?: string;
+  /** Vault IPC URL. Default: probe 27777-27779. */
+  ipcUrl?: string;
+}
+
+/** The app's registration says nothing of what it lets people do in a team. */
+export class NoTeamPowersError extends FlowstaHolochainError {
+  constructor(description?: string) {
+    super(
+      description || "This app's registration says nothing of what it lets people do in a team.",
+      'no_team_powers',
+      description,
+    );
+    this.name = 'NoTeamPowersError';
+  }
+}
+
+/**
+ * The person's teams that use this app, from their Flowsta Vault.
+ *
+ * Teams are made in Flowsta Vault, and a team adds your app there: its
+ * agreement then says who can do each thing your app declared. This call
+ * tells your app, for the person at this computer, which teams those are,
+ * the roles they hold in each, and what they may do in your app there. It
+ * never lists a team that has not added your app, and never who else is in
+ * a team.
+ *
+ * The first call asks the person once, in the Vault ("Let <your app> see
+ * your teams that use it?"), so allow it up to a minute; later calls answer
+ * at once. Show what `can` holds and nothing more: for a Holochain app the
+ * team's own network also refuses what a role may not do.
+ *
+ * @throws UserDeniedError - the person said no (the Vault does not ask
+ *   again for a few minutes). A question left unanswered for a minute
+ *   throws FlowstaHolochainError with code `timeout`.
+ * @throws NoTeamPowersError - the app's registration declares nothing for teams.
+ * @throws VaultLockedError, VaultNotFoundError, IdentityMismatchError, LinkTokenError
+ */
+export async function getFlowstaTeams(options: GetFlowstaTeamsOptions = {}): Promise<FlowstaTeams> {
+  const ipcUrl = await resolveVaultUrl(options.ipcUrl);
+  const link = vaultLinkFor(options.clientId, options.localAgentPubKey);
+  let response: Response;
+  try {
+    const controller = new AbortController();
+    // The person may be reading the Vault's question.
+    const timeout = setTimeout(() => controller.abort(), 70000);
+    const linkQuery = vaultLinkQuery(link, '?');
+    response = await vaultFetch(`${ipcUrl}/teams${linkQuery}${expectedIdentityQuery(linkQuery ? '&' : '?')}`, {
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+  } catch {
+    throw new VaultNotFoundError();
+  }
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    if (err.error === 'vault_locked' || err.error === 'vault_never_unlocked') throw new VaultLockedError();
+    if (err.error === 'identity_mismatch') {
+      throw new IdentityMismatchError(getBoundIdentity() || undefined, undefined, err.description);
+    }
+    if (err.error === 'user_denied') throw new UserDeniedError('The person did not let this app see their teams.');
+    if (err.error === 'no_team_powers') throw new NoTeamPowersError(err.description);
+    throwVaultRefusal(err, link);
+    throw new FlowstaHolochainError(err.description || 'Teams could not be read', err.error || 'teams_failed', err.description);
+  }
+  const data = await response.json();
+  const list = Array.isArray(data.teams) ? (data.teams as Array<Record<string, unknown>>) : [];
+  return {
+    app: String(data.app ?? ''),
+    teams: list.map((one) => ({
+      team: String(one.team ?? ''),
+      title: String(one.title ?? ''),
+      ended: one.ended === true,
+      roles: Array.isArray(one.roles) ? (one.roles as unknown[]).map(String) : [],
+      can: (Array.isArray(one.can) ? (one.can as Array<Record<string, unknown>>) : []).map((may) => ({
+        power: String(may.power ?? ''),
+        says: String(may.says ?? ''),
+        how: may.how === 'ask' ? 'ask' : 'do',
+      })),
+      paused: Array.isArray(one.paused) ? (one.paused as unknown[]).map(String) : [],
+    })),
+  };
+}
+
+/**
+ * True when the person may do `power` in `team` now: the team's agreement
+ * gives it to a role they hold, the team has not ended, and the tool the
+ * power belongs to is not paused. `how` on the power says whether they act
+ * or ask.
+ */
+export function canInTeam(team: FlowstaTeam, power: string): boolean {
+  if (team.ended || !team.can.some((may) => may.power === power)) return false;
+  // app:<id>:<tool>:<part> belongs to the tool app:<id>:<tool>; app:<id>:<word> is its own tool.
+  const tool = power.split(':').slice(0, 3).join(':');
+  return !team.paused.includes(tool);
 }
 
 // `startAutoBackup` is defined later in the file with both the v2.3.0 and

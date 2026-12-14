@@ -8,6 +8,10 @@ import {
   onIdentityChanged,
   getFlowstaLinkStatus,
   listVaultBackups,
+  getFlowstaTeams,
+  canInTeam,
+  NoTeamPowersError,
+  UserDeniedError,
   loopbackPermissionState,
   VaultBlockedError,
   bindVaultIdentity,
@@ -901,5 +905,51 @@ describe('openWebSignedIn', () => {
       return null;
     });
     await expect(openWebSignedIn({ clientId: 'other', redirectUri: 'https://web.test/cb', apiUrl: API, ipcUrl: IPC })).rejects.toMatchObject({ code: 'reserved_prefix' });
+  });
+});
+
+describe('getFlowstaTeams', () => {
+  const team = {
+    team: 'uhCkkTeam',
+    title: 'Tool Co',
+    ended: false,
+    roles: ['owner'],
+    can: [
+      { power: 'app:polls:polls:create', says: 'Create a poll', how: 'do' },
+      { power: 'app:polls:export', says: 'Export the results', how: 'ask' },
+    ],
+    paused: ['app:polls:export'],
+  };
+
+  it('reads the teams that use the app, and what the person may do in each', async () => {
+    let asked = '';
+    mockFetch((url) => {
+      asked = url;
+      return json(200, { app: 'polls', teams: [team] });
+    });
+    const got = await getFlowstaTeams({ clientId: 'c', ipcUrl: IPC });
+    expect(asked.startsWith(`${IPC}/teams?client_id=c`)).toBe(true);
+    expect(got).toEqual({ app: 'polls', teams: [team] });
+    // A power the person holds, in a team that goes on, whose tool is not paused.
+    expect(canInTeam(got.teams[0], 'app:polls:polls:create')).toBe(true);
+    expect(canInTeam(got.teams[0], 'app:polls:export')).toBe(false);
+    expect(canInTeam(got.teams[0], 'app:polls:polls:close')).toBe(false);
+    expect(canInTeam({ ...got.teams[0], ended: true }, 'app:polls:polls:create')).toBe(false);
+    expect(canInTeam({ ...got.teams[0], paused: ['app:polls:polls'] }, 'app:polls:polls:create')).toBe(false);
+  });
+
+  it('an answer with parts missing reads as nothing held', async () => {
+    mockFetch(() => json(200, { app: 'polls', teams: [{ team: 't', title: 'T' }] }));
+    const got = await getFlowstaTeams({ ipcUrl: IPC });
+    expect(got.teams[0]).toEqual({ team: 't', title: 'T', ended: false, roles: [], can: [], paused: [] });
+  });
+
+  it('says why when the Vault does not answer with teams', async () => {
+    mockFetch(() => json(403, { error: 'user_denied' }));
+    await expect(getFlowstaTeams({ ipcUrl: IPC })).rejects.toBeInstanceOf(UserDeniedError);
+    mockFetch(() => json(400, { error: 'no_team_powers', description: 'Nothing declared.' }));
+    await expect(getFlowstaTeams({ ipcUrl: IPC })).rejects.toBeInstanceOf(NoTeamPowersError);
+    mockFetch(() => json(408, { error: 'timeout' }));
+    await expect(getFlowstaTeams({ ipcUrl: IPC })).rejects.toMatchObject({ code: 'timeout' });
   });
 });
