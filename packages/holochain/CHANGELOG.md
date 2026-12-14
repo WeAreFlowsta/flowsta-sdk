@@ -6,6 +6,7 @@ Additive. Pairs with Flowsta Vault 2.0; an earlier Vault has no teams and answer
 
 ### Added
 - **`getFlowstaTeams(options?)`**: the person's teams that use your app, from their Vault. For each: the team's id and name, the roles the person holds, what the team's agreement lets them do in your app (`can`, each `do` or `ask`), and which of your app's tools are paused. Only teams that added your app, never who else is in a team. The Vault asks the person once.
+- `openVaultTeams(team?)` and `vaultTeamsLink(team?)`: open the Vault on New team, or on a team's "Add an app".
 - `canInTeam(team, power)`: true when the person may do it now (held, team not ended, tool not paused).
 - `NoTeamPowersError` (`no_team_powers`): the app's registration declares nothing for teams.
 

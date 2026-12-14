@@ -9,6 +9,7 @@ import {
   getFlowstaLinkStatus,
   listVaultBackups,
   getFlowstaTeams,
+  vaultTeamsLink,
   canInTeam,
   NoTeamPowersError,
   UserDeniedError,
@@ -951,5 +952,12 @@ describe('getFlowstaTeams', () => {
     await expect(getFlowstaTeams({ ipcUrl: IPC })).rejects.toBeInstanceOf(NoTeamPowersError);
     mockFetch(() => json(408, { error: 'timeout' }));
     await expect(getFlowstaTeams({ ipcUrl: IPC })).rejects.toMatchObject({ code: 'timeout' });
+  });
+});
+
+describe('vaultTeamsLink', () => {
+  it('opens New team, or one team', () => {
+    expect(vaultTeamsLink()).toBe('flowsta://teams/v1');
+    expect(vaultTeamsLink('uhCkkTeam-1_2')).toBe('flowsta://teams/v1?team=uhCkkTeam-1_2');
   });
 });

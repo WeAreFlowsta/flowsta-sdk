@@ -527,6 +527,8 @@ for (const team of teams) {
 
 Each team: `team` (its id, the same for every member), `title`, `ended`, `roles` (the person's, in the team's own words), `can` (`{ power, says, how }`, where `how` is `do` or `ask`), and `paused` (your app's tools paused in the team now). A team that has not added your app is never listed, and neither is anyone else in a team.
 
+When there is no team yet, `openVaultTeams()` opens the Vault on New team; `openVaultTeams(team.team)` opens a team on "Add an app".
+
 The first call asks the person once in the Vault, so it can take up to a minute; later calls answer at once. Throws `UserDeniedError` when they say no, `NoTeamPowersError` when your registration declares nothing for teams, and the usual `VaultLockedError`, `VaultNotFoundError`, `IdentityMismatchError` and `LinkTokenError`.
 
 ### `signDocument(options)`
