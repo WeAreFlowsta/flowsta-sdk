@@ -1,0 +1,53 @@
+{
+  "name": "@flowsta/picture",
+  "version": "1.0.0",
+  "description": "The picture of a Flowsta identity: one pattern drawn from its permanent ID, the same everywhere",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    },
+    "./examples.json": "./examples.json"
+  },
+  "files": [
+    "dist",
+    "examples.json"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsup --clean src/index.ts --format cjs,esm --dts",
+    "dev": "tsup src/index.ts --format cjs,esm --dts --watch",
+    "test": "vitest run",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "flowsta",
+    "identicon",
+    "avatar",
+    "identity",
+    "did",
+    "svg"
+  ],
+  "author": "Flowsta",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/WeAreFlowsta/flowsta-sdk.git",
+    "directory": "packages/picture"
+  },
+  "devDependencies": {
+    "tsup": "^8.0.0",
+    "typescript": "^5.3.0",
+    "vitest": "^4.0.18"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

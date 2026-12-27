@@ -1,0 +1,816 @@
+{
+  "rule": 2,
+  "note": "Fixed examples of the frozen rule. Each ID gives exactly this picture; hash is hash32(id, 1). Check any other implementation against this file.",
+  "examples": [
+    {
+      "id": "did:flowsta:uhCAk9MmsLQwHxyocuYbw-_DFD6z2OMNgDuZTLMbaeL_OdciOr15Y",
+      "hash": 2264657394,
+      "picture": {
+        "ground": "#111a44",
+        "outer": {
+          "count": 12,
+          "shape": "bar",
+          "size": 1,
+          "colors": [
+            "#3b82f6",
+            "#818cf8"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 8,
+          "shape": "square",
+          "size": 0,
+          "colors": [
+            "#a3e635",
+            "#2dd4bf"
+          ],
+          "turn": 0
+        },
+        "middle": "dots",
+        "middleColor": "#fb7185",
+        "center": "ring"
+      }
+    },
+    {
+      "id": "did:flowsta:uhCAkwCLQaeGXLNIOT_ojShr_L0ab7L9IZaOTgUwil1WGRpiOnlSF",
+      "hash": 3247480574,
+      "picture": {
+        "ground": "#1c1a36",
+        "outer": {
+          "count": 10,
+          "shape": "diamond",
+          "size": 0,
+          "colors": [
+            "#a78bfa",
+            "#c084fc"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 7,
+          "shape": "square",
+          "size": 0,
+          "colors": [
+            "#2dd4bf",
+            "#60a5fa"
+          ],
+          "turn": 0
+        },
+        "middle": "dashes",
+        "middleColor": "#34d399",
+        "center": "diamond"
+      }
+    },
+    {
+      "id": "did:flowsta:uhCAkwB0u3rMSjdAdMLk1TV-8FjjLMEA0GwzQU5E_Sti9M4nyvAVi",
+      "hash": 3094649027,
+      "picture": {
+        "ground": "#1a1740",
+        "outer": {
+          "count": 10,
+          "shape": "petal",
+          "size": 2,
+          "colors": [
+            "#22d3ee",
+            "#38bdf8"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 6,
+          "shape": "square",
+          "size": 1,
+          "colors": [
+            "#a3e635",
+            "#22d3ee"
+          ],
+          "turn": 0
+        },
+        "middle": "line",
+        "middleColor": "#3b82f6",
+        "center": "dot-ring"
+      }
+    },
+    {
+      "id": "did:flowsta:uhCAkPc5Kanai4wegRYM7E95Q8MLhpg9e6SZ2se_Tqp_gVVLBjie6",
+      "hash": 356379630,
+      "picture": {
+        "ground": "#1c1a36",
+        "outer": {
+          "count": 12,
+          "shape": "hollow",
+          "size": 0,
+          "colors": [
+            "#22d3ee",
+            "#3b82f6"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 9,
+          "shape": "square",
+          "size": 1,
+          "colors": [
+            "#fb923c",
+            "#fbbf24"
+          ],
+          "turn": 0
+        },
+        "middle": "line",
+        "middleColor": "#a3e635",
+        "center": "dot"
+      }
+    },
+    {
+      "id": "did:flowsta:uhCAk3VQhftfj1dOlyXs_bnFH9v6fKtFg7JS0XPHHAY5ZyVL7p0lT",
+      "hash": 1665823560,
+      "picture": {
+        "ground": "#0a2038",
+        "outer": {
+          "count": 13,
+          "shape": "square",
+          "size": 2,
+          "colors": [
+            "#3b82f6",
+            "#c084fc"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 7,
+          "shape": "petal",
+          "size": 1,
+          "colors": [
+            "#6366f1",
+            "#818cf8"
+          ],
+          "turn": 25.714285714285715
+        },
+        "middle": "none",
+        "middleColor": "#2dd4bf",
+        "center": "diamond"
+      }
+    },
+    {
+      "id": "did:flowsta:uhCAkkB7eTHgrLOtijXU3hZuvk0Ruz7xT7A1bt3mhcgErOvU_2F56",
+      "hash": 277447905,
+      "picture": {
+        "ground": "#0b1b3f",
+        "outer": {
+          "count": 14,
+          "shape": "triangle",
+          "size": 0,
+          "colors": [
+            "#e879f9",
+            "#fb923c"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 9,
+          "shape": "petal",
+          "size": 2,
+          "colors": [
+            "#818cf8",
+            "#e879f9"
+          ],
+          "turn": 20
+        },
+        "middle": "none",
+        "middleColor": "#e879f9",
+        "center": "dot-ring"
+      }
+    },
+    {
+      "id": "did:flowsta:uhCAkbfROl2sCNB-6AARv9zdSA5CURpwkJvk7cm_xN5dTxpwkHUqt",
+      "hash": 1404551487,
+      "picture": {
+        "ground": "#0f2238",
+        "outer": {
+          "count": 12,
+          "shape": "round",
+          "size": 2,
+          "colors": [
+            "#fb923c",
+            "#fbbf24"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 8,
+          "shape": "round",
+          "size": 1,
+          "colors": [
+            "#fb923c",
+            "#a3e635"
+          ],
+          "turn": 22.5
+        },
+        "middle": "none",
+        "middleColor": "#2dd4bf",
+        "center": "dot-ring"
+      }
+    },
+    {
+      "id": "did:flowsta:uhCAkaoL_0ZgEkDTJJf5o8uZYOov3Y-oErKgFwqLVmYN6j2bPHchV",
+      "hash": 1422007829,
+      "picture": {
+        "ground": "#0d2430",
+        "outer": {
+          "count": 11,
+          "shape": "round",
+          "size": 2,
+          "colors": [
+            "#fbbf24",
+            "#a3e635"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 8,
+          "shape": "petal",
+          "size": 1,
+          "colors": [
+            "#fb7185",
+            "#fb923c"
+          ],
+          "turn": 22.5
+        },
+        "middle": "dashes",
+        "middleColor": "#2dd4bf",
+        "center": "diamond"
+      }
+    },
+    {
+      "id": "did:flowsta:uhCAkb5p7pYZy5feXla68BgtQe4vmAu-b0kT1zRI5frNlMlYjK5ek",
+      "hash": 228328353,
+      "picture": {
+        "ground": "#0b1b3f",
+        "outer": {
+          "count": 15,
+          "shape": "square",
+          "size": 1,
+          "colors": [
+            "#60a5fa",
+            "#6366f1"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 9,
+          "shape": "square",
+          "size": 2,
+          "colors": [
+            "#34d399",
+            "#60a5fa"
+          ],
+          "turn": 0
+        },
+        "middle": "none",
+        "middleColor": "#f472b6",
+        "center": "flower"
+      }
+    },
+    {
+      "id": "did:flowsta:uhCAkPqMxEfLRnAQfSwFk6RRwaq-aNbQm1pNN_tweKPhS4lmLDEc4",
+      "hash": 2084896323,
+      "picture": {
+        "ground": "#1a1740",
+        "outer": {
+          "count": 13,
+          "shape": "diamond",
+          "size": 1,
+          "colors": [
+            "#818cf8",
+            "#e879f9"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 10,
+          "shape": "hollow",
+          "size": 2,
+          "colors": [
+            "#22d3ee",
+            "#60a5fa"
+          ],
+          "turn": 18
+        },
+        "middle": "dots",
+        "middleColor": "#6366f1",
+        "center": "ring"
+      }
+    },
+    {
+      "id": "did:flowsta:uhCAkYhoS4WxIFfWGy5JQTyBeSl5IbiaId8v2wCqF0O1QKrG19Ei8",
+      "hash": 3753687091,
+      "picture": {
+        "ground": "#1a1740",
+        "outer": {
+          "count": 10,
+          "shape": "square",
+          "size": 2,
+          "colors": [
+            "#60a5fa",
+            "#a78bfa"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 7,
+          "shape": "bar",
+          "size": 0,
+          "colors": [
+            "#c084fc",
+            "#f472b6"
+          ],
+          "turn": 25.714285714285715
+        },
+        "middle": "none",
+        "middleColor": "#2dd4bf",
+        "center": "dot"
+      }
+    },
+    {
+      "id": "did:flowsta:uhCAkLl4jUiaeK9lcQfUALMZa2r7BFDBWDS9WQ_taCSoFOqmZBRUA",
+      "hash": 3642676720,
+      "picture": {
+        "ground": "#0a2038",
+        "outer": {
+          "count": 16,
+          "shape": "bar",
+          "size": 2,
+          "colors": [
+            "#60a5fa",
+            "#818cf8"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 7,
+          "shape": "round",
+          "size": 0,
+          "colors": [
+            "#6366f1",
+            "#a78bfa"
+          ],
+          "turn": 25.714285714285715
+        },
+        "middle": "none",
+        "middleColor": "#fb7185",
+        "center": "flower"
+      }
+    },
+    {
+      "id": "did:flowsta:uhCAk0opw8AHF6uvP11SSsObdzZJ0LjqtVEokPocK1Q0_E4E2VDhj",
+      "hash": 1594370889,
+      "picture": {
+        "ground": "#0b1b3f",
+        "outer": {
+          "count": 11,
+          "shape": "square",
+          "size": 0,
+          "colors": [
+            "#fbbf24",
+            "#a3e635"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 7,
+          "shape": "diamond",
+          "size": 0,
+          "colors": [
+            "#38bdf8",
+            "#6366f1"
+          ],
+          "turn": 0
+        },
+        "middle": "line",
+        "middleColor": "#fb923c",
+        "center": "flower"
+      }
+    },
+    {
+      "id": "did:flowsta:uhCAkXTwMkpdmbXuECu1oaQJUYBLiIe5G8oIWfzyXMP0_ga73iWCz",
+      "hash": 3120155611,
+      "picture": {
+        "ground": "#1a1740",
+        "outer": {
+          "count": 10,
+          "shape": "square",
+          "size": 2,
+          "colors": [
+            "#fbbf24",
+            "#22d3ee"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 5,
+          "shape": "diamond",
+          "size": 2,
+          "colors": [
+            "#f472b6",
+            "#a3e635"
+          ],
+          "turn": 0
+        },
+        "middle": "dots",
+        "middleColor": "#fb7185",
+        "center": "dot"
+      }
+    },
+    {
+      "id": "did:flowsta:uhCAk_5qOqRdfZ88784x44_WUm0nUy6IvVYgXx-reHk3m0W5nCfFI",
+      "hash": 3819236787,
+      "picture": {
+        "ground": "#1a1740",
+        "outer": {
+          "count": 9,
+          "shape": "petal",
+          "size": 1,
+          "colors": [
+            "#e879f9",
+            "#fbbf24"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 9,
+          "shape": "petal",
+          "size": 2,
+          "colors": [
+            "#e879f9",
+            "#fb7185"
+          ],
+          "turn": 20
+        },
+        "middle": "line",
+        "middleColor": "#fb923c",
+        "center": "dot"
+      }
+    },
+    {
+      "id": "did:flowsta:uhCAkSZ3R6cguhkt_NxWXXPSqSxFfCVHFMIkTHG4yKmiWDlprI4bl",
+      "hash": 1397000685,
+      "picture": {
+        "ground": "#0d2430",
+        "outer": {
+          "count": 14,
+          "shape": "petal",
+          "size": 1,
+          "colors": [
+            "#f472b6",
+            "#a3e635"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 9,
+          "shape": "hollow",
+          "size": 2,
+          "colors": [
+            "#38bdf8",
+            "#3b82f6"
+          ],
+          "turn": 20
+        },
+        "middle": "dots",
+        "middleColor": "#fb923c",
+        "center": "diamond"
+      }
+    },
+    {
+      "id": "did:flowsta:uhCAk5tKSW1sdYleMooTNQxxaa4i-Lv2Mg3cfBuVGZgclzgwVU11_",
+      "hash": 3932807637,
+      "picture": {
+        "ground": "#0d2430",
+        "outer": {
+          "count": 13,
+          "shape": "bar",
+          "size": 1,
+          "colors": [
+            "#34d399",
+            "#60a5fa"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 6,
+          "shape": "bar",
+          "size": 2,
+          "colors": [
+            "#818cf8",
+            "#a78bfa"
+          ],
+          "turn": 0
+        },
+        "middle": "none",
+        "middleColor": "#a3e635",
+        "center": "diamond"
+      }
+    },
+    {
+      "id": "did:flowsta:uhCAkDW0mQYhLhUgO_ooFVQKd3YFJC4S5gU2OFKf1ljcTtiCTxttB",
+      "hash": 3542946402,
+      "picture": {
+        "ground": "#111a44",
+        "outer": {
+          "count": 11,
+          "shape": "petal",
+          "size": 0,
+          "colors": [
+            "#fbbf24",
+            "#34d399"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 8,
+          "shape": "diamond",
+          "size": 2,
+          "colors": [
+            "#c084fc",
+            "#fb923c"
+          ],
+          "turn": 22.5
+        },
+        "middle": "none",
+        "middleColor": "#3b82f6",
+        "center": "ring"
+      }
+    },
+    {
+      "id": "did:flowsta:uhCAkFoUMutrwjYuXnvGSI4TYU9S11Fq4quiJdZU3aDKG7WXwE0Ob",
+      "hash": 470577826,
+      "picture": {
+        "ground": "#111a44",
+        "outer": {
+          "count": 13,
+          "shape": "hollow",
+          "size": 2,
+          "colors": [
+            "#c084fc",
+            "#fb923c"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 8,
+          "shape": "round",
+          "size": 2,
+          "colors": [
+            "#f472b6",
+            "#a3e635"
+          ],
+          "turn": 22.5
+        },
+        "middle": "dots",
+        "middleColor": "#6366f1",
+        "center": "diamond"
+      }
+    },
+    {
+      "id": "did:flowsta:uhCAkUdFXGQboz2JX6lO7ELRdRIS2mYu9KpuqtJEePyxoqO9SN3lr",
+      "hash": 1785240807,
+      "picture": {
+        "ground": "#0f2238",
+        "outer": {
+          "count": 9,
+          "shape": "triangle",
+          "size": 0,
+          "colors": [
+            "#60a5fa",
+            "#818cf8"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 5,
+          "shape": "hollow",
+          "size": 1,
+          "colors": [
+            "#fb923c",
+            "#2dd4bf"
+          ],
+          "turn": 0
+        },
+        "middle": "line",
+        "middleColor": "#3b82f6",
+        "center": "dot"
+      }
+    },
+    {
+      "id": "did:flowsta:sam",
+      "hash": 1045737239,
+      "picture": {
+        "ground": "#0f2238",
+        "outer": {
+          "count": 11,
+          "shape": "round",
+          "size": 1,
+          "colors": [
+            "#3b82f6",
+            "#a78bfa"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 10,
+          "shape": "square",
+          "size": 1,
+          "colors": [
+            "#3b82f6",
+            "#6366f1"
+          ],
+          "turn": 0
+        },
+        "middle": "dashes",
+        "middleColor": "#818cf8",
+        "center": "ring"
+      }
+    },
+    {
+      "id": "",
+      "hash": 3770482475,
+      "picture": {
+        "ground": "#1a1740",
+        "outer": {
+          "count": 12,
+          "shape": "square",
+          "size": 2,
+          "colors": [
+            "#818cf8",
+            "#c084fc"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 6,
+          "shape": "petal",
+          "size": 2,
+          "colors": [
+            "#22d3ee",
+            "#6366f1"
+          ],
+          "turn": 0
+        },
+        "middle": "dashes",
+        "middleColor": "#a78bfa",
+        "center": "diamond"
+      }
+    },
+    {
+      "id": "a",
+      "hash": 3873127206,
+      "picture": {
+        "ground": "#1c1a36",
+        "outer": {
+          "count": 15,
+          "shape": "hollow",
+          "size": 1,
+          "colors": [
+            "#818cf8",
+            "#a78bfa"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 5,
+          "shape": "diamond",
+          "size": 1,
+          "colors": [
+            "#3b82f6",
+            "#6366f1"
+          ],
+          "turn": 36
+        },
+        "middle": "none",
+        "middleColor": "#3b82f6",
+        "center": "dot"
+      }
+    },
+    {
+      "id": "did:flowsta:Élan-Studio",
+      "hash": 2836768519,
+      "picture": {
+        "ground": "#0f2238",
+        "outer": {
+          "count": 9,
+          "shape": "bar",
+          "size": 0,
+          "colors": [
+            "#a78bfa",
+            "#c084fc"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 6,
+          "shape": "square",
+          "size": 0,
+          "colors": [
+            "#c084fc",
+            "#fb7185"
+          ],
+          "turn": 30
+        },
+        "middle": "none",
+        "middleColor": "#38bdf8",
+        "center": "dot"
+      }
+    },
+    {
+      "id": "did:flowsta:名前",
+      "hash": 2906297014,
+      "picture": {
+        "ground": "#1c1a36",
+        "outer": {
+          "count": 12,
+          "shape": "petal",
+          "size": 2,
+          "colors": [
+            "#e879f9",
+            "#fbbf24"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 9,
+          "shape": "square",
+          "size": 2,
+          "colors": [
+            "#22d3ee",
+            "#6366f1"
+          ],
+          "turn": 0
+        },
+        "middle": "dashes",
+        "middleColor": "#60a5fa",
+        "center": "ring"
+      }
+    },
+    {
+      "id": "did:flowsta:😀",
+      "hash": 1972252073,
+      "picture": {
+        "ground": "#0b1b3f",
+        "outer": {
+          "count": 12,
+          "shape": "diamond",
+          "size": 2,
+          "colors": [
+            "#a3e635",
+            "#22d3ee"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 7,
+          "shape": "triangle",
+          "size": 2,
+          "colors": [
+            "#c084fc",
+            "#f472b6"
+          ],
+          "turn": 0
+        },
+        "middle": "dashes",
+        "middleColor": "#a78bfa",
+        "center": "diamond"
+      }
+    },
+    {
+      "id": "did:flowsta:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "hash": 3557512987,
+      "picture": {
+        "ground": "#1a1740",
+        "outer": {
+          "count": 15,
+          "shape": "triangle",
+          "size": 1,
+          "colors": [
+            "#e879f9",
+            "#fb923c"
+          ],
+          "turn": 0
+        },
+        "inner": {
+          "count": 8,
+          "shape": "petal",
+          "size": 2,
+          "colors": [
+            "#f472b6",
+            "#fb7185"
+          ],
+          "turn": 22.5
+        },
+        "middle": "none",
+        "middleColor": "#38bdf8",
+        "center": "dot"
+      }
+    }
+  ]
+}
