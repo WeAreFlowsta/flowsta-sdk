@@ -11,6 +11,7 @@ on:
           - auth
           - login-button
           - holochain
+          - picture
           - all
       version-bump:
         description: 'Version bump type'
@@ -61,6 +62,7 @@ jobs:
             cd packages/auth && npm run build && cd ../..
             cd packages/login-button && npm run build && cd ../..
             cd packages/holochain && npm run build && cd ../..
+            cd packages/picture && npm run build && cd ../..
           else
             echo "Building ${{ github.event.inputs.package }}..."
             cd packages/${{ github.event.inputs.package }}
@@ -78,6 +80,7 @@ jobs:
             cd packages/auth && npm version ${{ github.event.inputs.version-bump }} && cd ../..
             cd packages/login-button && npm version ${{ github.event.inputs.version-bump }} && cd ../..
             cd packages/holochain && npm version ${{ github.event.inputs.version-bump }} && cd ../..
+            cd packages/picture && npm version ${{ github.event.inputs.version-bump }} && cd ../..
           else
             cd packages/${{ github.event.inputs.package }}
             npm version ${{ github.event.inputs.version-bump }}
@@ -93,6 +96,7 @@ jobs:
             cd packages/auth && npm stage publish --provenance --access public && cd ../..
             cd packages/login-button && npm stage publish --provenance --access public && cd ../..
             cd packages/holochain && npm stage publish --provenance --access public && cd ../..
+            cd packages/picture && npm stage publish --provenance --access public && cd ../..
           else
             echo "Publishing ${{ github.event.inputs.package }}..."
             cd packages/${{ github.event.inputs.package }}
