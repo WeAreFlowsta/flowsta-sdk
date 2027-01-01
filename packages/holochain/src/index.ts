@@ -2751,8 +2751,6 @@ const wholeNumber = (value: unknown): value is number => typeof value === 'numbe
  *
  * @example
  * ```typescript
- * // Noted with `noteTeamSpace` each time `getFlowstaTeamSpace` gave one.
- * const holders = await loadHolders();
  * const copies: Record<string, string> = {};
  * for (const left of await getFlowstaTeamsLeft()) {
  *   if (left.do !== 'copy' && left.do !== 'copy_and_remove') continue;
@@ -2761,6 +2759,10 @@ const wholeNumber = (value: unknown): value is number => typeof value === 'numbe
  *   copies[left.team] = (await handOverFlowstaTeamCopy({ team: left.team, data })).hash;
  * }
  * for (const left of await getFlowstaTeamsLeft({ copies })) {
+ *   // Noted with `noteTeamSpace` each time `getFlowstaTeamSpace` gave one.
+ *   // Load, strike and save with nothing in between: another part of your
+ *   // app may note one meanwhile.
+ *   const holders = await loadHolders();
  *   // Those no other identity needs. Empty while nothing is to go.
  *   const free = strikeTeamSpaces(holders, left);
  *   await saveHolders(holders);
@@ -2835,8 +2837,10 @@ export function mayRemoveTeamData(left: FlowstaTeamLeft): boolean {
 
 /**
  * Which of the person's identities your app was given each space for: by the
- * space's name, the keys of the identities. Plain data, to keep with your
- * app's own. Begin with `{}`.
+ * space's name, the keys of the identities. Plain data: begin with `{}`.
+ * Keep one for all identities, beside the networks themselves, and load,
+ * change and save it with nothing in between. If it can't be read, remove
+ * nothing: a space that nobody is noted for counts as needed by nobody.
  */
 export type FlowstaTeamSpaceHolders = Record<string, string[]>;
 
