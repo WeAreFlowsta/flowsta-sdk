@@ -33,6 +33,8 @@
  * ```
  */
 
+import { identityKey, sameIdentity, toBase64, toHex, whyNotSigned } from './signed';
+
 // ── Error Classes ──────────────────────────────────────────────────
 
 export class FlowstaHolochainError extends Error {
@@ -967,6 +969,13 @@ export interface FlowstaBackupOptions {
   label?: string;
   /** MIME type hint (default: "application/json") */
   contentType?: string;
+  /**
+   * The team all of this save is of, by its id. Name it on every save of a
+   * team's data, and keep each team's in a save of its own: once the person
+   * is no longer in the team, the saves that name it go with the rest. A
+   * save that names none stays. Needs Flowsta Vault 2.0.
+   */
+  team?: string;
   /** Vault IPC URL. Default: sweep ports 27777-27779. */
   ipcUrl?: string;
   /**
@@ -1688,6 +1697,7 @@ export async function checkFlowstaLinkStatus(
  * @throws {VaultLockedError} Vault is locked
  * @throws {IdentityMismatchError} Vault holds a different identity than this app is bound to
  * @throws {EmptyBackupSkippedError} Empty canonical payload would replace a non-empty backup (v3: guard is default-on here, not just in `startAutoBackup`)
+ * @throws {NotInTeamError} The save names a team the person is no longer in
  * @throws {BackupTooLargeError} Payload exceeds the Vault's 50 MB per-backup limit
  * @throws {LinkTokenError} The Vault no longer accepts this app's link token: link again
  * @throws {FlowstaHolochainError} Backup failed for another reason
@@ -1725,6 +1735,7 @@ export async function backupToVault(
     label: options.label ?? 'latest',
     data,
     content_type: options.contentType,
+    team: options.team,
     // Server-side gate: the Vault (1.3.0+) refuses the write when its
     // active identity differs from this one; older Vaults ignore the field
     // and the client-side assertion above stands alone.
@@ -1754,6 +1765,7 @@ export async function backupToVault(
     if (err.error === 'identity_mismatch') {
       throw new IdentityMismatchError(bound || undefined, undefined, err.description);
     }
+    if (err.error === 'not_in_team') throw new NotInTeamError(err.description);
     if (err.error === 'backup_too_large' || response.status === 413) {
       throw new BackupTooLargeError(dataSize, 50 * 1024 * 1024);
     }
@@ -2314,6 +2326,13 @@ export interface FlowstaTeamSpace {
    * are then new, and the app moves what it keeps to the new space.
    */
   generation: number;
+  /**
+   * The space's own name. Keep one network for each, and keep the name with
+   * it: `getFlowstaTeamsLeft` says by this name what is to be removed once
+   * the person is no longer in the team. Empty from a Vault that does not
+   * name its spaces yet.
+   */
+  space: string;
   /** The network seed for the team's own network of this app: 64 hex characters. */
   networkSeed: string;
   /** The space's key, 32 bytes, for sealing what the app keeps for the team. */
@@ -2404,6 +2423,7 @@ export async function getFlowstaTeamSpace(options: GetFlowstaTeamSpaceOptions): 
     team: String(data.team ?? ''),
     app: String(data.app ?? ''),
     generation: Number(data.generation) || 0,
+    space: typeof data.space === 'string' ? data.space : '',
     networkSeed: seed,
     key,
   };
@@ -2527,6 +2547,405 @@ export function memberCanInTeam(checked: FlowstaTeamChecked, did: string, power:
   const tool = power.split(':').slice(0, 3).join(':');
   const one = checked.members.find((member) => member.did === did);
   return !checked.ended && !checked.paused.includes(tool) && !!one && one.kind !== null && one.can.includes(power);
+}
+
+// ── Once the person is no longer in a team ────────────────────────
+
+/** How long an answer counts. */
+const LEAVING_GOOD_MS = 5 * 60 * 1000;
+
+/**
+ * What to do with what your app holds of one team:
+ *
+ * - `wait`: nothing yet. Save nothing more of it, ask again later, and keep
+ *   the team's network running: what the person added last may not have
+ *   reached anyone else yet, and after a day the answer is to remove it.
+ * - `copy`: hand over a copy of what the person added. Remove nothing.
+ * - `copy_and_remove`: hand over the copy, then ask again with its hash.
+ * - `remove`: remove the spaces named, and nothing else. Go by their names,
+ *   never by a number: two spaces can have the same one.
+ */
+export type FlowstaTeamLeftDo = 'wait' | 'copy' | 'copy_and_remove' | 'remove';
+
+/** A team the person is no longer in, and what to do with what your app holds of it. */
+export interface FlowstaTeamLeft {
+  /** The team's id. */
+  readonly team: string;
+  /** The last of the team's homes this is about, to show or to log. Not to choose by: another space can have the same number. */
+  readonly generation: number;
+  /** The spaces this is about, each by the `space` that `getFlowstaTeamSpace` gave. These and no others. */
+  readonly spaces: readonly string[];
+  readonly do: FlowstaTeamLeftDo;
+  /** With `wait`: a time (unix ms) to ask again at, where one is known. */
+  readonly until?: number;
+  /** With `remove`: the hash of the copy it rests on, where the person keeps one. */
+  readonly copy?: string;
+  /** When your app asked, and until when the answer counts (unix ms). `mayRemoveTeamData` reads them. */
+  readonly asked: number;
+  readonly ends: number;
+}
+
+interface LeavingOptions extends GetFlowstaTeamsOptions {
+  /**
+   * The identity your app acts for: a `did:flowsta:` id or an agent key.
+   * Default: the one this app is bound to (`getBoundIdentity`).
+   */
+  identity?: string;
+}
+
+export interface GetFlowstaTeamsLeftOptions extends LeavingOptions {
+  /** The copies your app handed over, by team: each by the `hash` that `handOverFlowstaTeamCopy` gave. */
+  copies?: Record<string, string>;
+  /**
+   * The teams that have everything the person added: you know that it is on
+   * the device of someone else in the team. Leave out one you can't tell of:
+   * the Vault then waits a day.
+   */
+  shared?: string[];
+}
+
+export interface HandOverFlowstaTeamCopyOptions extends LeavingOptions {
+  /** The team's id. */
+  team: string;
+  /**
+   * What the person added themselves, all of it and nothing by anyone else,
+   * in a form they can read without your app. If they added nothing, a copy
+   * that says so: an empty one is refused.
+   */
+  data: Uint8Array | string;
+  /** MIME type hint. */
+  contentType?: string;
+}
+
+/** A copy the Vault keeps for the person. */
+export interface FlowstaTeamCopy {
+  team: string;
+  /** SHA-256 of the copy, 64 hex characters: hand it back in `copies`. */
+  hash: string;
+  size: number;
+}
+
+export interface FlowstaTeamRemovedOptions extends LeavingOptions {
+  /** The team's id. */
+  team: string;
+  /** The spaces that are gone. The Vault names one no more once it was reported. */
+  spaces: readonly string[];
+  /** How many things were in them, where your app can say. The person sees it in their Vault. */
+  count?: number;
+}
+
+/** The Vault's answer is not signed for this call by a device of the person. Nothing is to be removed. */
+export class TeamAnswerNotSignedError extends FlowstaHolochainError {
+  constructor(why: string) {
+    super(`The Vault's answer does not hold: ${why}. Nothing is to be removed.`, 'team_answer_not_signed', why);
+    this.name = 'TeamAnswerNotSignedError';
+  }
+}
+
+/** The person is no longer in the team this save names, so it was not kept. Ask `getFlowstaTeamsLeft` what to do. */
+export class NotInTeamError extends FlowstaHolochainError {
+  constructor(description?: string) {
+    super(description || 'The person is no longer in this team, so nothing more of it is saved.', 'not_in_team', description);
+    this.name = 'NotInTeamError';
+  }
+}
+
+/** When each answer was asked for, by a clock that nobody sets. */
+const leavingAsked = new WeakMap<FlowstaTeamLeft, { steady: number; identity: string }>();
+
+const steadyNow = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
+
+/** One question to the Vault about teams the person left, and what it takes for its answer to count. */
+async function askLeaving(
+  options: LeavingOptions,
+  route: 'team-past' | 'team-copy' | 'team-left',
+  more: Record<string, unknown>,
+  waitMs: number,
+): Promise<{ data: Record<string, unknown>; clientId: string; identity: string }> {
+  const identity = options.identity ?? getBoundIdentity();
+  if (!identity || !identityKey(identity)) {
+    throw new FlowstaHolochainError('Say which identity your app acts for: this app is bound to none.', 'no_identity');
+  }
+  const ipcUrl = await resolveVaultUrl(options.ipcUrl);
+  const link = vaultLinkFor(options.clientId, options.localAgentPubKey);
+  if (!link.clientId) throw new FlowstaHolochainError("Say your app's client id.", 'no_client_id');
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), waitMs);
+  let response: Response;
+  let data: Record<string, unknown>;
+  try {
+    response = await vaultFetch(`${ipcUrl}/${route}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...more,
+        client_id: link.clientId,
+        ...(link.token ? { link_token: link.token } : {}),
+        expected_identity: identity.replace(/^did:flowsta:/, ''),
+      }),
+      signal: controller.signal,
+    });
+    data = ((await response.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  } catch {
+    throw new VaultNotFoundError();
+  } finally {
+    clearTimeout(timeout);
+  }
+  const description = typeof data.description === 'string' ? data.description : undefined;
+  if (!response.ok) {
+    if (data.error === 'vault_locked' || data.error === 'vault_never_unlocked') throw new VaultLockedError();
+    if (data.error === 'identity_mismatch') throw new IdentityMismatchError(identity, undefined, description);
+    throwVaultRefusal({ error: data.error, description }, link);
+    const code = typeof data.error === 'string' && data.error ? data.error : response.status === 404 || response.status === 405 ? 'not_available' : 'team_left_failed';
+    throw new FlowstaHolochainError(description || 'The Vault could not say what to do with what this app holds of a team', code, description);
+  }
+  if (route !== 'team-left') {
+    if (!identityKey(data.did)) throw new TeamAnswerNotSignedError('it names no identity');
+    if (!sameIdentity(data.did, identity)) throw new IdentityMismatchError(identity, String(data.did).replace(/^did:flowsta:/, ''));
+  }
+  return { data, clientId: link.clientId, identity };
+}
+
+const freshNonce = (): string => toHex(crypto.getRandomValues(new Uint8Array(32)));
+
+const stillGood = (asked: number, ends: number, steady: number): boolean => {
+  const now = Date.now();
+  return now >= asked && now <= ends && ends - asked <= 2 * LEAVING_GOOD_MS && steadyNow() - steady <= LEAVING_GOOD_MS;
+};
+
+const wholeNumber = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+
+/**
+ * The teams the person is no longer in whose space your app was given on
+ * this device, and what to do with each.
+ *
+ * Your app keeps what a team made on networks of its own. When the person
+ * leaves, is removed, or the team ends, the team's agreement says what stays
+ * on their devices and whether they keep a copy of what they added. Their
+ * Vault works that out, waits where there is something to wait for, and
+ * tells your app. Only your app can do it. Ask when it starts and about
+ * once an hour. A team that is not in the answer says nothing: everything of
+ * it stays, or the Vault cannot tell. The same goes for one `getFlowstaTeams`
+ * no longer gives. Remove only what an answer names.
+ *
+ * Three things only your app can know:
+ *
+ * - **The team has what the person added last.** Right after they pressed
+ *   Leave the Vault says `wait`, for a day at most. Name the team in
+ *   `shared` once you know that someone else in the team holds all of it.
+ *   If you can't tell, leave it out.
+ * - **Another identity still needs the space.** Two of one person's
+ *   identities can be in the same team, whose space has one name. Keep a
+ *   note of which identities you were given each space for
+ *   (`noteTeamSpace`), and remove it only once every one of them was itself
+ *   told to (`strikeTeamSpaces`). One that is out of the team can still be
+ *   waiting, or be owed its copy.
+ * - **What the copy holds.** Only what the person added themselves. If you
+ *   can't read all of it just now, hand over nothing and try again later.
+ *
+ * Every answer is signed by the person's device over a value this call made
+ * up, for your app alone, and counts for five minutes. This call checks
+ * that. Whether that device was taken off the identity since is not looked
+ * up. Ask again right before you remove anything, and remove only while
+ * `mayRemoveTeamData` is true.
+ *
+ * @example
+ * ```typescript
+ * const copies: Record<string, string> = {};
+ * for (const left of await getFlowstaTeamsLeft()) {
+ *   if (left.do !== 'copy' && left.do !== 'copy_and_remove') continue;
+ *   const data = await whatTheyAdded(left.team);
+ *   if (data === null) continue; // Not all of it could be read: next time.
+ *   copies[left.team] = (await handOverFlowstaTeamCopy({ team: left.team, data })).hash;
+ * }
+ * for (const left of await getFlowstaTeamsLeft({ copies })) {
+ *   // Noted with `noteTeamSpace` each time `getFlowstaTeamSpace` gave one.
+ *   // Load, strike and save with nothing in between: another part of your
+ *   // app may note one meanwhile.
+ *   const holders = await loadHolders();
+ *   // Those no other identity needs. Empty while nothing is to go.
+ *   const free = strikeTeamSpaces(holders, left);
+ *   await saveHolders(holders);
+ *   const gone: string[] = [];
+ *   for (const space of left.spaces) {
+ *     if (!mayRemoveTeamData(left)) break;
+ *     // Gone for this identity: removed, or left to another one.
+ *     if (!free.includes(space) || (await removeSpace(space))) gone.push(space);
+ *   }
+ *   if (gone.length > 0) await flowstaTeamRemoved({ team: left.team, spaces: gone });
+ * }
+ * ```
+ *
+ * @throws TeamAnswerNotSignedError - the answer does not hold. Nothing is to be removed.
+ * @throws FlowstaHolochainError with code `not_ready` - ask again shortly;
+ *   `not_available` - this Vault is older than 2.0.
+ * @throws VaultLockedError, VaultNotFoundError, IdentityMismatchError, LinkTokenError
+ */
+export async function getFlowstaTeamsLeft(options: GetFlowstaTeamsLeftOptions = {}): Promise<FlowstaTeamLeft[]> {
+  const copies = options.copies ?? {};
+  const [nonce, asked, steady] = [freshNonce(), Date.now(), steadyNow()];
+  const shared = [...(options.shared ?? [])];
+  const { data, clientId, identity } = await askLeaving(options, 'team-past', { nonce, copies, shared }, 30000);
+  const not = (why: string) => new TeamAnswerNotSignedError(why);
+  if (!Array.isArray(data.past)) throw not('it holds no list');
+  const did = String(data.did);
+  const left: FlowstaTeamLeft[] = [];
+  for (const one of data.past as Array<Record<string, unknown> | null>) {
+    const { team, generation, spaces, do: word, ends, signed } = one ?? {};
+    const until = one?.until ?? undefined;
+    const copy = one?.copy ?? undefined;
+    if (typeof team !== 'string' || !team || typeof word !== 'string' || !wholeNumber(generation) || !wholeNumber(ends)) throw not('it does not read');
+    // A comma is what stands between two of them in what is signed.
+    if (!Array.isArray(spaces) || spaces.length === 0 || !spaces.every((space) => typeof space === 'string' && /^[^,:]+$/.test(space))) throw not('it names no spaces');
+    if ((until !== undefined && !wholeNumber(until)) || (copy !== undefined && typeof copy !== 'string')) throw not('it does not read');
+    const onShared = one?.shared === true;
+    const text = `flowsta-team-past:v1:${clientId}:${nonce}:${team}:${did}:${generation}:${word}:${until ?? '-'}:${copy ?? '-'}:${onShared ? 'shared' : '-'}:${spaces.join(',')}:${ends}`;
+    const why = await whyNotSigned(text, did, signed);
+    if (why) throw not(why);
+    if (!stillGood(asked, ends, steady)) throw not('it is no longer good');
+    // Someone else said so in this app's name: the day is not over.
+    if (onShared && !shared.includes(team)) throw not('it rests on a word this app did not give');
+    // Never on a copy this app did not name: the person would be left without theirs.
+    if (word === 'remove' && copy !== undefined && (!Object.prototype.hasOwnProperty.call(copies, team) || copies[team] !== copy)) throw not('it rests on a copy this app did not name');
+    const known = word === 'copy' || word === 'copy_and_remove' || word === 'remove';
+    const answer: FlowstaTeamLeft = Object.freeze({
+      team,
+      generation,
+      spaces: Object.freeze([...(spaces as string[])]),
+      // A word of a later Vault, too: nothing is removed on one that is not known here.
+      do: (known ? word : 'wait') as FlowstaTeamLeftDo,
+      ...(until !== undefined ? { until: until as number } : {}),
+      ...(copy !== undefined ? { copy: copy as string } : {}),
+      asked,
+      ends,
+    });
+    leavingAsked.set(answer, { steady, identity });
+    left.push(answer);
+  }
+  return left;
+}
+
+/**
+ * True while your app is to remove `left.spaces`: the Vault said so, less
+ * than five minutes ago. Only for what `getFlowstaTeamsLeft` gave, and not
+ * for a copy of it: ask again instead of keeping it.
+ */
+export function mayRemoveTeamData(left: FlowstaTeamLeft): boolean {
+  const from = leavingAsked.get(left);
+  return left.do === 'remove' && from !== undefined && stillGood(left.asked, left.ends, from.steady);
+}
+
+/**
+ * Which of the person's identities your app was given each space for: by the
+ * space's name, the keys of the identities. Plain data: begin with `{}`.
+ * Keep one for all identities, beside the networks themselves, and load,
+ * change and save it with nothing in between. If it can't be read, remove
+ * nothing: a space that nobody is noted for counts as needed by nobody.
+ */
+export type FlowstaTeamSpaceHolders = Record<string, string[]>;
+
+const holdersOf = (holders: FlowstaTeamSpaceHolders, space: string): string[] =>
+  Object.prototype.hasOwnProperty.call(holders, space) ? holders[space] : [];
+
+const keyText = (identity: string): string => {
+  const key = identityKey(identity);
+  if (!key) throw new FlowstaHolochainError('That is not a Flowsta identity.', 'no_identity');
+  return toHex(key);
+};
+
+/**
+ * Notes that your app was given `space` for an identity. Call it each time
+ * `getFlowstaTeamSpace` gives one, before anything is kept there:
+ * `strikeTeamSpaces` knows of nobody who is not noted.
+ *
+ * @param identity - default: the one this app is bound to (`getBoundIdentity`).
+ */
+export function noteTeamSpace(holders: FlowstaTeamSpaceHolders, space: string, identity?: string): void {
+  const key = keyText(identity ?? getBoundIdentity() ?? '');
+  const now = holdersOf(holders, space);
+  if (!now.includes(key)) holders[space] = [...now, key];
+}
+
+/**
+ * Strikes the identity `left` is about off its spaces, and gives those that
+ * no other identity needs: the ones to remove. Nothing is struck off, and
+ * none is given, unless `mayRemoveTeamData(left)`. Save `holders` before you
+ * remove them. One that could not be removed is given again the next time
+ * the Vault names it.
+ */
+export function strikeTeamSpaces(holders: FlowstaTeamSpaceHolders, left: FlowstaTeamLeft): string[] {
+  const from = leavingAsked.get(left);
+  if (!from || !mayRemoveTeamData(left)) return [];
+  const key = keyText(from.identity);
+  return left.spaces.filter((space) => {
+    const others = holdersOf(holders, space).filter((one) => one !== key);
+    if (others.length > 0) holders[space] = others;
+    else delete holders[space];
+    return others.length === 0;
+  });
+}
+
+/**
+ * Hands over a copy of what the person added to a team they are no longer
+ * in, for their Vault to keep. Only what they added themselves, and all of
+ * it: if you can't read all of it just now, hand over nothing and try again
+ * later. The Vault writes it, reads it back, and signs that it has it; this call checks that
+ * against what you handed over.
+ *
+ * @throws FlowstaHolochainError with code `no_copy_due` - the Vault asks for
+ *   none; `not_kept` - it could not keep it, try again shortly;
+ *   `empty_copy` - the copy holds nothing.
+ * @throws TypeError - `data` is neither text nor a `Uint8Array`.
+ * @throws BackupTooLargeError - the copy is larger than the Vault takes.
+ * @throws TeamAnswerNotSignedError and the others, as `getFlowstaTeamsLeft`.
+ *   Whatever it is, nothing is to be removed.
+ */
+export async function handOverFlowstaTeamCopy(options: HandOverFlowstaTeamCopyOptions): Promise<FlowstaTeamCopy> {
+  // Anything else, a promise nobody waited for too, would read as no bytes.
+  if (typeof options.data !== 'string' && Object.prototype.toString.call(options.data) !== '[object Uint8Array]') {
+    throw new TypeError('Hand over the copy as text or as a Uint8Array.');
+  }
+  if (options.data.length === 0) {
+    throw new FlowstaHolochainError('The copy holds nothing. If the person added nothing, hand over one that says so.', 'empty_copy');
+  }
+  // Its own, so that nothing changes it between here and the answer.
+  const bytes = typeof options.data === 'string' ? new TextEncoder().encode(options.data) : new Uint8Array(options.data);
+  const [nonce, asked, steady] = [freshNonce(), Date.now(), steadyNow()];
+  const { data, clientId } = await askLeaving(
+    options,
+    'team-copy',
+    { team: options.team, nonce, data_base64: toBase64(bytes), ...(options.contentType ? { content_type: options.contentType } : {}) },
+    120000,
+  ).catch((error) => {
+    throw error instanceof FlowstaHolochainError && error.code === 'backup_too_large' ? new BackupTooLargeError(bytes.length, 50 * 1024 * 1024) : error;
+  });
+  const hash = toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
+  const { ends } = data;
+  if (!wholeNumber(ends)) throw new TeamAnswerNotSignedError('it does not read');
+  // Made from what was handed over here, and not from what the answer says it was.
+  const text = `flowsta-team-copy:v1:${clientId}:${nonce}:${options.team}:${data.did}:${hash}:${bytes.length}:${ends}`;
+  const why = await whyNotSigned(text, String(data.did), data.signed);
+  if (why) throw new TeamAnswerNotSignedError(why);
+  if (!stillGood(asked, ends, steady)) throw new TeamAnswerNotSignedError('it is no longer good');
+  return { team: options.team, hash, size: bytes.length };
+}
+
+/**
+ * Tells the person's Vault that your app removed these spaces of a team,
+ * after `remove`. Only those that are gone. One that stays because another
+ * identity needs it (`strikeTeamSpaces`) is reported for the identity that
+ * was told to remove it. The person sees it on the team's page. Gives how
+ * many of the spaces your app had been told to remove.
+ *
+ * @throws NoSuchTeamError - your app was not told to remove anything of this team.
+ * @throws the others as `getFlowstaTeamsLeft`.
+ */
+export async function flowstaTeamRemoved(options: FlowstaTeamRemovedOptions): Promise<number> {
+  const more = { team: options.team, spaces: options.spaces, ...(options.count !== undefined ? { count: options.count } : {}) };
+  const { data } = await askLeaving(options, 'team-left', more, 30000).catch((error) => {
+    throw error instanceof FlowstaHolochainError && error.code === 'no_such_team' ? new NoSuchTeamError(error.description) : error;
+  });
+  return wholeNumber(data.noted) ? data.noted : 0;
 }
 
 /** Where a seal your app asked for stands. */
