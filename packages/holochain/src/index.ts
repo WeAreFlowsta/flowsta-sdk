@@ -2341,11 +2341,26 @@ export interface FlowstaTeamSpace {
   networkSeed: string;
   /** The space's key, 32 bytes, for sealing what the app keeps for the team. */
   key: Uint8Array;
+  /**
+   * The Vault has had the time to hear what the team did while this device
+   * was off, and hears it now. While this is `false` the team may have moved
+   * on from this space already, so what your app finds in it can be from
+   * someone who was removed. Before your app writes down what it held while
+   * the space was the team's, wait until this is `true`. Always `false` from
+   * a Vault that does not say.
+   */
+  caughtUp: boolean;
 }
 
 export interface GetFlowstaTeamSpaceOptions extends GetFlowstaTeamsOptions {
   /** The team's id, as `getFlowstaTeams` gives it. */
   team: string;
+  /**
+   * `false`: where the person has not let the app see their teams, throw
+   * `UserDeniedError` and ask them nothing. For what your app does by itself,
+   * with nobody looking.
+   */
+  askPerson?: boolean;
 }
 
 /** The person is in no such team that uses this app, or the team has ended. */
@@ -2431,6 +2446,7 @@ export async function getFlowstaTeamSpace(options: GetFlowstaTeamSpaceOptions): 
     space: typeof data.space === 'string' ? data.space : '',
     networkSeed: seed,
     key,
+    caughtUp: data.caught_up === true,
   };
 }
 
@@ -2452,7 +2468,7 @@ async function askTeam(
   let err: { error?: unknown; description?: string } = {};
   if (!response.ok) {
     err = await response.json().catch(() => ({}));
-    if (err.error === 'teams_not_allowed') {
+    if (err.error === 'teams_not_allowed' && options.askPerson !== false) {
       // The person has not been asked yet: ask, then come back once.
       await getFlowstaTeams({ ...options, ipcUrl });
       response = await askTeamRoute(ipcUrl, link, route, options.team, more);

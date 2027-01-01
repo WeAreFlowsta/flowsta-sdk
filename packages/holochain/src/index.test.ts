@@ -1084,7 +1084,7 @@ describe('getFlowstaTeamSpace', () => {
     expect(sent?.method).toBe('POST');
     // A POST says which app it is from in its body.
     expect(JSON.parse(String(sent?.body))).toEqual({ team: 'uhCkkTeam', client_id: 'c' });
-    expect(got).toEqual({ team: 'uhCkkTeam', app: 'polls', generation: 2, started: '', space: '', networkSeed: 'ab'.repeat(32), key: new Uint8Array(32).fill(7) });
+    expect(got).toEqual({ team: 'uhCkkTeam', app: 'polls', generation: 2, started: '', space: '', networkSeed: 'ab'.repeat(32), key: new Uint8Array(32).fill(7), caughtUp: false });
   });
 
   it('asks the person for their teams first when they have not been asked, then comes back', async () => {
@@ -1097,6 +1097,10 @@ describe('getFlowstaTeamSpace', () => {
     });
     const got = await getFlowstaTeamSpace({ team: 'uhCkkTeam', ipcUrl: IPC });
     expect(calls).toEqual(['/team-space', '/teams', '/team-space']);
+    // With nobody looking, the person is asked nothing.
+    calls.length = 0;
+    await expect(getFlowstaTeamSpace({ team: 'uhCkkTeam', clientId: 'c', ipcUrl: IPC, askPerson: false })).rejects.toBeInstanceOf(UserDeniedError);
+    expect(calls).toEqual(['/team-space']);
     expect(got.generation).toBe(2);
   });
 
