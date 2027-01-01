@@ -2586,7 +2586,8 @@ export interface FlowstaTeamMade {
  * - `yes`
  * - `no`: they were not in the team then, or could not do that in it. One answer for both.
  * - `not_known`: the Vault has not read that point of the team's history yet.
- *   Hide nothing without a word, and ask again once `point` is another one.
+ *   Hide nothing without a word. Ask again once `point` is another one, and a
+ *   day later as well: what was missing can arrive without moving it.
  */
 export type FlowstaTeamCould = 'yes' | 'no' | 'not_known';
 
@@ -2618,8 +2619,13 @@ export interface CouldInFlowstaTeamOptions extends GetFlowstaTeamSpaceOptions {
  * - Give every limit there is in `notBefore`. Without its poll's point,
  *   someone who lost the right to vote can name an older one.
  * - Refuse a record dated before the one it is about.
- * - An answer can change while two changes made to a team at one moment are
- *   not settled. Ask again once `point` is another.
+ * - The answers belong to the `point` they come with. A change that reaches
+ *   this device later can turn one, so keep them with their `point` and ask
+ *   again once `checkFlowstaTeam` gives another.
+ * - Where `checkFlowstaTeam` gives another `generation` than the space you
+ *   hold, ask for the space again before you write.
+ * - An app that asks about many points can narrow down when a change in the
+ *   team was made. Keep what you learn to what you show.
  *
  * Answered for a team your app holds a space of on this device, also once the
  * team has ended or the person is no longer in it, until your app removed it
