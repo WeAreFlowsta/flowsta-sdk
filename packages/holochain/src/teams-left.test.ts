@@ -7,6 +7,7 @@ import {
   TeamAnswerNotSignedError,
   backupToVault,
   clearBoundIdentity,
+  couldInFlowstaTeam,
   flowstaTeamRemoved,
   getFlowstaTeamSpace,
   getFlowstaTeamsLeft,
@@ -248,6 +249,20 @@ describe('what goes with a team', () => {
     expect(await flowstaTeamRemoved({ ...options, team: 'team', count: 41 })).toBe(2);
     expect(sent[0]).toMatchObject({ path: '/team-left', team: 'team', spaces: ['one', 'two'], count: 41 });
     await expect(flowstaTeamRemoved({ ...options, team: 'another' })).rejects.toBeInstanceOf(NoSuchTeamError);
+  });
+
+  it('says whether someone could make it then', async () => {
+    const record = { who: 'a', power: 'app:polls:vote', at: 'p1', made: 5, generation: 1, notBefore: ['p0'], person: true };
+    const ask = (records = [record, { who: 'b', at: 'p1', made: 5, generation: 1 }, record]) => couldInFlowstaTeam({ team: 'team', records, clientId: 'app1', ipcUrl: IPC });
+    vault(() => json(200, { team: 'team', point: 'p2', answers: ['yes', 'no', 'a word of a later Vault'] }));
+    expect(await ask()).toEqual({ point: 'p2', could: ['yes', 'no', 'not_known'] });
+    const { notBefore, ...rest } = record;
+    expect(sent[0].records[0]).toEqual({ ...rest, not_before: notBefore });
+    expect(sent[0].records[1]).toEqual({ who: 'b', at: 'p1', made: 5, generation: 1, not_before: [], person: false });
+    // Fewer answers than records: none of them is taken.
+    await expect(ask([record])).rejects.toMatchObject({ code: 'team_could_failed' });
+    vault(() => new Response('', { status: 404 }));
+    await expect(ask()).rejects.toMatchObject({ code: 'not_available' });
   });
 
   it('a space carries its name, and a save the team it is of', async () => {

@@ -1084,7 +1084,7 @@ describe('getFlowstaTeamSpace', () => {
     expect(sent?.method).toBe('POST');
     // A POST says which app it is from in its body.
     expect(JSON.parse(String(sent?.body))).toEqual({ team: 'uhCkkTeam', client_id: 'c' });
-    expect(got).toEqual({ team: 'uhCkkTeam', app: 'polls', generation: 2, space: '', networkSeed: 'ab'.repeat(32), key: new Uint8Array(32).fill(7) });
+    expect(got).toEqual({ team: 'uhCkkTeam', app: 'polls', generation: 2, started: '', space: '', networkSeed: 'ab'.repeat(32), key: new Uint8Array(32).fill(7) });
   });
 
   it('asks the person for their teams first when they have not been asked, then comes back', async () => {

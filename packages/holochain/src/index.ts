@@ -2324,8 +2324,12 @@ export interface FlowstaTeamSpace {
    * Which of the team's homes the space comes from. It goes up when the
    * team moves, as it does after someone is removed: the seed and the key
    * are then new, and the app moves what it keeps to the new space.
+   * Everything first made in this space is signed with this number:
+   * `couldInFlowstaTeam` asks for it.
    */
   generation: number;
+  /** The point in the team's history this home began at. Nothing in the space was made before it. Empty from a Vault that does not say. */
+  started: string;
   /**
    * The space's own name. Keep one network for each, and keep the name with
    * it: `getFlowstaTeamsLeft` says by this name what is to be removed once
@@ -2355,7 +2359,7 @@ export class NoSuchTeamError extends FlowstaHolochainError {
 async function askTeamRoute(
   ipcUrl: string,
   link: VaultLinkRef,
-  route: 'team-space' | 'team-check',
+  route: 'team-space' | 'team-check' | 'team-could',
   team: string,
   more: Record<string, unknown> = {},
 ): Promise<Response> {
@@ -2423,6 +2427,7 @@ export async function getFlowstaTeamSpace(options: GetFlowstaTeamSpaceOptions): 
     team: String(data.team ?? ''),
     app: String(data.app ?? ''),
     generation: Number(data.generation) || 0,
+    started: typeof data.started === 'string' ? data.started : '',
     space: typeof data.space === 'string' ? data.space : '',
     networkSeed: seed,
     key,
@@ -2435,7 +2440,7 @@ export async function getFlowstaTeamSpace(options: GetFlowstaTeamSpaceOptions): 
  */
 async function askTeam(
   options: GetFlowstaTeamSpaceOptions,
-  route: 'team-space' | 'team-check',
+  route: 'team-space' | 'team-check' | 'team-could',
   more: Record<string, unknown>,
   failed: string,
   failedCode: string,
@@ -2465,7 +2470,7 @@ async function askTeam(
     throwVaultRefusal(err, link);
     throw new FlowstaHolochainError(
       err.description || failed,
-      typeof err.error === 'string' ? err.error : failedCode,
+      typeof err.error === 'string' ? err.error : route === 'team-could' && (response.status === 404 || response.status === 405) ? 'not_available' : failedCode,
       err.description,
     );
   }
@@ -2488,6 +2493,12 @@ export interface FlowstaTeamChecked {
   team: string;
   /** Which of the team's homes this was read from. */
   generation: number;
+  /**
+   * The newest point in the team's history the Vault holds. Sign it into what
+   * the person makes now, so that `couldInFlowstaTeam` can say later whether
+   * they could. Empty from a Vault that does not say.
+   */
+  point: string;
   /** The team has ended: nothing new is done in it. */
   ended: boolean;
   /** This app's tools that are paused in the team now. */
@@ -2497,7 +2508,7 @@ export interface FlowstaTeamChecked {
 }
 
 export interface CheckFlowstaTeamOptions extends GetFlowstaTeamSpaceOptions {
-  /** The identities to ask about, as `did:flowsta:` ids: 200 at most. */
+  /** The identities to ask about, as `did:flowsta:` ids: 200 at most, or none when you only want `point`. */
   who: string[];
 }
 
@@ -2516,6 +2527,9 @@ export interface CheckFlowstaTeamOptions extends GetFlowstaTeamSpaceOptions {
  * The Vault answers only about the identities named: it gives no app the
  * team's list of members. Decide with `memberCanInTeam`.
  *
+ * This says what they may do **now**. What someone made earlier counts when
+ * they could make it then: ask `couldInFlowstaTeam`.
+ *
  * @throws as `getFlowstaTeamSpace`.
  */
 export async function checkFlowstaTeam(options: CheckFlowstaTeamOptions): Promise<FlowstaTeamChecked> {
@@ -2527,6 +2541,7 @@ export async function checkFlowstaTeam(options: CheckFlowstaTeamOptions): Promis
   return {
     team: String(data.team ?? ''),
     generation: Number(data.generation) || 0,
+    point: typeof data.point === 'string' ? data.point : '',
     ended: data.ended === true,
     paused: texts(data.paused),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -2547,6 +2562,91 @@ export function memberCanInTeam(checked: FlowstaTeamChecked, did: string, power:
   const tool = power.split(':').slice(0, 3).join(':');
   const one = checked.members.find((member) => member.did === did);
   return !checked.ended && !checked.paused.includes(tool) && !!one && one.kind !== null && one.can.includes(power);
+}
+
+/** Something your app holds of a team, and what you want to know of it: could its author make it when they made it? */
+export interface FlowstaTeamMade {
+  /** The identity that made it, as its `did:flowsta:` id. Check their signature first: the Vault does not see the record. */
+  who: string;
+  /** One of your app's own powers. Left out, the question is only whether they were taking part in the team. */
+  power?: string;
+  /** The `point` of `checkFlowstaTeam` the record was signed with. */
+  at: string;
+  /** The record's own time (unix ms). */
+  made: number;
+  /** The `generation` of the space it was first made in, as the record was signed with it. */
+  generation: number;
+  /** Other points it can't be older than, four at most: for a vote, the point of its poll. */
+  notBefore?: string[];
+  /** Only a person counts, no AI. */
+  person?: boolean;
+}
+
+/**
+ * - `yes`
+ * - `no`: they were not in the team then, or could not do that in it. One answer for both.
+ * - `not_known`: the Vault has not read that point of the team's history yet.
+ *   Hide nothing without a word, and ask again once `point` is another one.
+ */
+export type FlowstaTeamCould = 'yes' | 'no' | 'not_known';
+
+export interface FlowstaTeamCouldAnswers {
+  /** The newest point in the history they were read from. */
+  point: string;
+  /** One for each record, in the order asked. */
+  could: FlowstaTeamCould[];
+}
+
+export interface CouldInFlowstaTeamOptions extends GetFlowstaTeamSpaceOptions {
+  /** 500 at most in one call, with 1000 points between them. */
+  records: FlowstaTeamMade[];
+}
+
+/**
+ * Ask the person's Vault whether the authors of what your app holds of a team
+ * could make it when they made it. So a poll and its votes stay when someone
+ * leaves the team, or may make none any more.
+ *
+ * "When" is a point in the team's history, and not a clock: a time can be
+ * written by anyone. So your app signs two things into everything a person
+ * makes in a team: `point` of `checkFlowstaTeam`, asked for just before, and
+ * `generation` of `getFlowstaTeamSpace`. Ask about a record before you write
+ * it, too: a `no` then is what the others would get.
+ *
+ * What is left to your app:
+ *
+ * - Give every limit there is in `notBefore`. Without its poll's point,
+ *   someone who lost the right to vote can name an older one.
+ * - Refuse a record dated before the one it is about.
+ * - An answer can change while two changes made to a team at one moment are
+ *   not settled. Ask again once `point` is another.
+ *
+ * Answered for a team your app holds a space of on this device, also once the
+ * team has ended or the person is no longer in it, until your app removed it
+ * (`getFlowstaTeamsLeft`).
+ *
+ * @throws as `getFlowstaTeamSpace`; with code `not_available` from a Vault
+ *   that is too old for the question. Say so, and hide nothing without a word.
+ */
+export async function couldInFlowstaTeam(options: CouldInFlowstaTeamOptions): Promise<FlowstaTeamCouldAnswers> {
+  const records = options.records.map(({ who, power, at, made, generation, notBefore, person }) => ({
+    who,
+    ...(power !== undefined ? { power } : {}),
+    at,
+    made,
+    generation,
+    not_before: notBefore ?? [],
+    person: person === true,
+  }));
+  const data = await askTeam(options, 'team-could', { records }, 'The team could not be asked about', 'team_could_failed');
+  // One for each, or none can be told from another.
+  if (!Array.isArray(data.answers) || data.answers.length !== records.length) {
+    throw new FlowstaHolochainError("The Vault's answer is not about these records", 'team_could_failed');
+  }
+  return {
+    point: typeof data.point === 'string' ? data.point : '',
+    could: data.answers.map((one: unknown) => (one === 'yes' || one === 'no' ? one : 'not_known')),
+  };
 }
 
 // ── Once the person is no longer in a team ────────────────────────
