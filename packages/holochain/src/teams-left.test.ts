@@ -12,6 +12,10 @@ import {
   getFlowstaTeamsLeft,
   handOverFlowstaTeamCopy,
   mayRemoveTeamData,
+  noteTeamSpace,
+  strikeTeamSpaces,
+  type FlowstaTeamLeft,
+  type FlowstaTeamSpaceHolders,
 } from './index';
 import { toBase64, toHex } from './signed';
 
@@ -48,10 +52,10 @@ const sign = async (words: string, shown?: Json): Promise<Json> => ({
   signature: toHex(await signAsync(text(words), DEVICE)),
 });
 
-async function told(nonce: string, word: string, more: { until?: number; copy?: string; lasts?: number; shown?: Json } = {}): Promise<Json> {
+async function told(nonce: string, word: string, more: { until?: number; copy?: string; shared?: boolean; lasts?: number; shown?: Json } = {}): Promise<Json> {
   const ends = Date.now() + (more.lasts ?? 300000);
-  const words = `flowsta-team-past:v1:app1:${nonce}:team:${await did(IDENTITY)}:2:${word}:${more.until ?? '-'}:${more.copy ?? '-'}:one,two:${ends}`;
-  return { team: 'team', generation: 2, spaces: ['one', 'two'], do: word, ends, ...(more.until ? { until: more.until } : {}), ...(more.copy ? { copy: more.copy } : {}), signed: await sign(words, more.shown) };
+  const words = `flowsta-team-past:v1:app1:${nonce}:team:${await did(IDENTITY)}:2:${word}:${more.until ?? '-'}:${more.copy ?? '-'}:${more.shared ? 'shared' : '-'}:one,two:${ends}`;
+  return { team: 'team', generation: 2, spaces: ['one', 'two'], do: word, ends, ...(more.until ? { until: more.until } : {}), ...(more.copy ? { copy: more.copy } : {}), ...(more.shared ? { shared: true } : {}), signed: await sign(words, more.shown) };
 }
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -67,13 +71,13 @@ function vault(answer: (path: string, body: Json) => Promise<Response> | Respons
 }
 
 /** What the call makes of an answer that `change` was done to. */
-async function heard(word: string, more: Parameters<typeof told>[2] = {}, change: (body: Json) => void | Promise<void> = () => {}, copies: Record<string, string> = {}) {
+async function heard(word: string, more: Parameters<typeof told>[2] = {}, change: (body: Json) => void | Promise<void> = () => {}, copies: Record<string, string> = {}, shared: string[] = []) {
   vault(async (_, body) => {
     const answer: Json = { did: await did(IDENTITY), past: [await told(body.nonce, word, more)] };
     await change(answer);
     return json(200, answer);
   });
-  return getFlowstaTeamsLeft({ identity: await agent(IDENTITY, 9), clientId: 'app1', ipcUrl: IPC, copies });
+  return getFlowstaTeamsLeft({ identity: await agent(IDENTITY, 9), clientId: 'app1', ipcUrl: IPC, copies, shared });
 }
 
 beforeEach(() => clearBoundIdentity());
@@ -103,6 +107,32 @@ describe('getFlowstaTeamsLeft', () => {
     await expect(heard('remove', { copy: 'aa' })).rejects.toBeInstanceOf(TeamAnswerNotSignedError);
   });
 
+  it('takes an answer that rests on the team having it only where the app said so', async () => {
+    expect(mayRemoveTeamData((await heard('remove', { shared: true }, undefined, {}, ['team']))[0])).toBe(true);
+    await expect(heard('remove', { shared: true })).rejects.toBeInstanceOf(TeamAnswerNotSignedError);
+    await expect(heard('remove', { shared: true }, (body) => void delete body.past[0].shared, {}, ['team'])).rejects.toBeInstanceOf(TeamAnswerNotSignedError);
+  });
+
+  it('gives a space to remove only once every identity it was given for was told to', async () => {
+    const holders: FlowstaTeamSpaceHolders = {};
+    noteTeamSpace(holders, 'one', await did(IDENTITY));
+    noteTeamSpace(holders, 'one', await agent(IDENTITY, 9));
+    noteTeamSpace(holders, 'two', await did(IDENTITY));
+    noteTeamSpace(holders, 'one', await did(OTHER));
+    expect(holders.one).toHaveLength(2);
+    expect(() => noteTeamSpace(holders, 'one', 'someone')).toThrow();
+    expect(() => noteTeamSpace(holders, 'one')).toThrow();
+    for (const word of ['wait', 'copy', 'copy_and_remove']) expect(strikeTeamSpaces(holders, (await heard(word))[0])).toEqual([]);
+    const [left] = await heard('remove');
+    // Not on one that was put together.
+    expect(strikeTeamSpaces(holders, { ...left } as FlowstaTeamLeft)).toEqual([]);
+    expect(strikeTeamSpaces(holders, left)).toEqual(['two']);
+    // Asked again: the other identity still needs it.
+    expect(strikeTeamSpaces(holders, left)).toEqual(['two']);
+    expect(holders).toEqual({ one: [toHex(await getPublicKeyAsync(OTHER))] });
+    expect(() => void ((left as { do: string }).do = 'wait')).toThrow();
+  });
+
   it('refuses an answer that was changed, or is not for this call', async () => {
     const changes: Array<(body: Json) => void | Promise<void>> = [
       (body) => void (body.past[0].do = 'remove'),
@@ -113,6 +143,7 @@ describe('getFlowstaTeamsLeft', () => {
       (body) => void (body.past[0].spaces = []),
       (body) => void (body.past[0].ends -= 1),
       (body) => void (body.past[0].until = 5),
+      (body) => void (body.past[0].shared = true),
       (body) => void (body.past[0].signed = null),
       (body) => void (body.past[0].signed.certificate = null),
       async (body) => void (body.past[0].signed.signer = await did(OTHER)),
@@ -190,6 +221,16 @@ describe('handOverFlowstaTeamCopy', () => {
     await expect(give()).rejects.toBeInstanceOf(TeamAnswerNotSignedError);
     keeps(hash, 11);
     await expect(give()).rejects.toBeInstanceOf(TeamAnswerNotSignedError);
+  });
+
+  it('takes text or bytes, and never none', async () => {
+    keeps(await hashOf(''), 0);
+    const options = { team: 'team', identity: await did(IDENTITY), clientId: 'app1', ipcUrl: IPC };
+    for (const wrong of [Promise.resolve(data), { polls: [1] }, undefined, null, new Blob([data]), [1, 2]]) {
+      await expect(handOverFlowstaTeamCopy({ ...options, data: wrong as unknown as string })).rejects.toBeInstanceOf(TypeError);
+    }
+    for (const none of ['', new Uint8Array(0)]) await expect(handOverFlowstaTeamCopy({ ...options, data: none })).rejects.toMatchObject({ code: 'empty_copy' });
+    expect(sent).toHaveLength(0);
   });
 
   it('says why when none was kept', async () => {
